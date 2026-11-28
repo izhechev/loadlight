@@ -8,26 +8,28 @@ import { triageTasks, toTriageTask } from './triage'
 type DailyPlan = NonNullable<DailyAdviceRequest['plan']>
 type PlanTask = NonNullable<DailyPlan['next']>
 
-export function dailyAdvicePlan(tasks: readonly Task[], now: number): DailyPlan {
+export function dailyAdvicePlan(tasks: readonly Task[], now: number) {
   const date = new Date(now)
   const today = dayKey(date)
   const currentTime = date.toTimeString().slice(0, 5)
   const availability = typeof window === 'undefined' ? undefined
     : readStoredAvailability(localStorage, [0, 1, 2].map(offset => localDateStr(offset, now)))
-  const { next, appointment, commitments, flexible, conflicts, resolutions } = triageTasks(tasks.map(toTriageTask), today, currentTime, availability)
+  const { next, appointment, commitments, flexible, conflicts, resolutions, resolutionOptions } =
+    triageTasks(tasks.map(toTriageTask), today, currentTime, availability)
   const protectedNames = new Set(commitments.map(task => task.name))
   for (const task of flexible) {
     if (task.start) protectedNames.add(task.name)
   }
   const details = ({ name, start, end, deadline, minutes }: PlanTask) => ({ name, start, end, deadline, minutes })
-  return {
+  const plan = {
     today, currentTime,
     next: next && details(next),
     appointment: appointment && details(appointment),
     flexible: flexible.filter(task => !task.start && !protectedNames.has(task.name)).slice(0, 3).map(details),
     conflicts,
     resolutions,
-  }
+  } satisfies DailyPlan
+  return { ...plan, resolutionOptions }
 }
 
 function bookingTime(task: PlanTask) {

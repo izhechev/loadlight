@@ -108,3 +108,31 @@ it('sends a conditional checklist update and rejects a stale copy', async () => 
   expect(await request.json()).toEqual({ steps })
   await expect(tasks.saveTaskSteps('essay', previous, steps)).rejects.toThrow('This task changed')
 })
+
+it('sends a batch of schedule edits with the values reviewed by the user', async () => {
+  fetchMock.mockResolvedValueOnce(Response.json([
+    { id: 'visit', name: 'Visit', start_date: '2026-11-30T09:30:00+00:00', estimated_minutes: 45 },
+    { id: 'essay', name: 'Essay', deadline: '2026-11-30T23:59:59.999+00:00' },
+  ]))
+  fetchMock.mockResolvedValueOnce(new Response(null, { status: 204 }))
+  await tasks.applyTaskSchedule([
+    { id: 'visit', field: 'startDate', to: '2026-11-30T10:00' },
+    { id: 'essay', field: 'deadline', to: '2026-12-01T13:00' },
+  ], await tasks.getTasks())
+  expect(new URL(requestAt(1).url).pathname).toBe('/rest/v1/rpc/apply_task_schedule')
+  expect(await requestAt(1).json()).toEqual({ changes: [
+    { task_id: 'visit', field: 'start_date', new_time: '2026-11-30T10:00Z',
+      old_start: '2026-11-30T09:30:00+00:00', old_deadline: null, old_minutes: 45 },
+    { task_id: 'essay', field: 'deadline', new_time: '2026-12-01T13:00Z',
+      old_start: null, old_deadline: '2026-11-30T23:59:59.999Z', old_minutes: null },
+  ] })
+})
+
+it('queries inbox items separately from active tasks', async () => {
+  fetchMock.mockResolvedValueOnce(Response.json([{ id: 'draft', name: 'Rough idea', inbox: true }]))
+  fetchMock.mockResolvedValueOnce(Response.json([{ id: 'essay', name: 'Essay', inbox: false }]))
+  expect(await tasks.getTasks(false, true)).toMatchObject([{ id: 'draft' }])
+  expect(await tasks.getTasks()).toMatchObject([{ id: 'essay' }])
+  expect(new URL(requestAt(0).url).searchParams.get('inbox')).toBe('eq.true')
+  expect(new URL(requestAt(1).url).searchParams.get('inbox')).toBe('eq.false')
+})

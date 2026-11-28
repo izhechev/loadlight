@@ -36,12 +36,16 @@ it('names the fixed overlap and deadline that cannot fit, while allowing a task 
 
 it('offers a verified appointment move and a work slot before the revised deadline', () => {
   const taskList = [
-    { name: 'Supplier call', start_date: today + 'T12:00', estimated_minutes: 45 },
-    { name: 'Site walkthrough', start_date: today + 'T12:20', estimated_minutes: 35 },
-    { name: 'Permit packet', deadline: today + 'T12:45', estimated_minutes: 50 },
+    { id: 'call', name: 'Supplier call', start_date: today + 'T12:00', estimated_minutes: 45 },
+    { id: 'walkthrough', name: 'Site walkthrough', start_date: today + 'T12:20', estimated_minutes: 35 },
+    { id: 'permit', name: 'Permit packet', deadline: today + 'T12:45', estimated_minutes: 50 },
   ]
   const result = triageTasks(taskList, today, '11:55')
   expect(result.resolutions[0]).toBe('Ask to move “Site walkthrough” to 12:45–13:20. Ask to extend “Permit packet” to 14:10 and work on it 13:20–14:10.')
+  expect(result.resolutionOptions[0].changes).toEqual([
+    { id: 'walkthrough', field: 'startDate', to: today + 'T12:45' },
+    { id: 'permit', field: 'deadline', to: today + 'T14:10' },
+  ])
   const changedTasks = [
     taskList[0],
     { ...taskList[1], start_date: today + 'T12:45' },
@@ -49,6 +53,15 @@ it('offers a verified appointment move and a work slot before the revised deadli
   ]
   expect(triageTasks(changedTasks, today, '11:55').conflicts).toEqual([])
   expect(triageTasks(taskList, today, '12:25').resolutions.join(' ')).not.toContain('Ask to move')
+})
+
+it('keeps the start and deadline linked for a legacy appointment', () => {
+  const tasks = [
+    { id: 'first', name: 'Supplier call', start_date: today + 'T12:00', estimated_minutes: 45 },
+    { id: 'second', name: 'Walkthrough', start_date: today + 'T12:20', deadline: today + 'T12:20', estimated_minutes: 35 },
+  ]
+  const { changes } = triageTasks(tasks, today, '11:55').resolutionOptions[0]
+  expect(changes).toEqual([{ id: 'second', field: 'startAndDeadline', to: today + 'T12:45' }])
 })
 
 describe('task triage', () => {

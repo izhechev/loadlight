@@ -5,11 +5,12 @@ import Link from "next/link"
 import { Loader2, RefreshCw, Plus, ChevronRight, CheckCircle, AlertTriangle, Lock } from "@/lib/icons"
 import { AppLayout } from "@/components/app-layout"
 import { ScheduleConflicts } from "@/components/schedule-conflicts"
+import { ScheduleReview } from "@/components/schedule-review"
 import { ChillSuggestions } from "@/components/chill-suggestions"
 import { useOverwhelmedStore } from "@/lib/store/overwhelmedStore"
 import { useCategoryStore, getCategoryClasses } from "@/lib/store/categoryStore"
 import { ClassicIcon, categoryIconName } from "@/lib/classic-icons"
-import { getTasks, updateTask, type Task } from "@/lib/data/tasks"
+import { applyTaskSchedule, getTasks, sameTaskSchedule, updateTask, type Task, type TaskScheduleChange } from "@/lib/data/tasks"
 import { dailyAdvicePlan, describeDailyPlan } from "@/lib/ai/dailyAdvice"
 import { activeWorkload, dueIn48Hours, getDailyWorkload, getTaskSignals, getWeeklyWorkload, nextCommitmentTime, taskMinutes, workloadDeadline } from "@/lib/utils/workload"
 import { canSnoozeTask } from "@/lib/utils/toughDays"
@@ -205,6 +206,8 @@ export default function DashboardPage() {
   const [weeklyAnalysis, setWeeklyAnalysis] = useState<AnalysisResult | null>(null)
   const [isAnalysing, setIsAnalysing] = useState(false)
   const [advisory, setAdvisory] = useState<{ advice: string; source?: 'gemini' | 'groq' } | null>(null)
+  const [scheduleReview, setScheduleReview] = useState<{ changes: TaskScheduleChange[]; tasks: Task[] } | null>(null)
+  const [scheduleMessage, setScheduleMessage] = useState('')
   const [sparkHistory, setSparkHistory] = useState<SparkEntry[]>([])
   const lastSummary = useRef('')
   const summaryRequest = useRef(0)
@@ -258,7 +261,11 @@ export default function DashboardPage() {
   const pending = activeWorkload(tasks, now)
   const day = getDailyWorkload(tasks, balanceMode, now)
   const week = useMemo(() => getWeeklyWorkload(tasks, now), [tasks, now])
-  const advicePlan = useMemo(() => dailyAdvicePlan(tasks, now), [tasks, now])
+  const { resolutionOptions, advicePlan } = useMemo(() => {
+    const { resolutionOptions, ...advicePlan } = dailyAdvicePlan(tasks, now)
+    return { resolutionOptions, advicePlan }
+  }, [tasks, now])
+  const fixes = resolutionOptions.filter(option => option.changes.length)
   const nextStep = describeDailyPlan(advicePlan)
   const completed = tasks.filter(task => task.done || task.status === 'completed').length
   const plannedWork = day.tasks.filter(task => WORK_CATEGORIES.test(task.category))
@@ -572,7 +579,30 @@ export default function DashboardPage() {
             <div className={advicePlan.conflicts?.length || nextStep ? 'mb-3' : undefined}>
               <ScheduleConflicts conflicts={advicePlan.conflicts} />
               {nextStep && <p className="font-semibold">{nextStep}</p>}
+              {fixes.map(({ text, changes }, index) => (
+                <div key={text} className="mt-3 flex flex-wrap items-center gap-2 text-sm">
+                  <p>{text}</p>
+                  <button type="button" className="vista-btn-secondary px-3 py-1.5"
+                    onClick={() => { setScheduleMessage(''); setScheduleReview({ changes, tasks }) }}>
+                    {fixes.length === 1 ? 'Review conflict fix' : `Review conflict fix ${index + 1}`}
+                  </button>
+                </div>
+              ))}
+              {scheduleMessage && <p role="status" className="mt-2 text-sm">{scheduleMessage}</p>}
             </div>
+          )}
+          {scheduleReview && (
+            <ScheduleReview title="Review conflict fix" {...scheduleReview} onClose={() => setScheduleReview(null)}
+              onApply={async () => {
+                const fresh = await getTasks()
+                const { resolutionOptions } = dailyAdvicePlan(fresh, Date.now())
+                if (!resolutionOptions.some(option => sameTaskSchedule(option.changes, scheduleReview.changes))) {
+                  throw new Error('The plan changed. Close this review and refresh the task list.')
+                }
+                await applyTaskSchedule(scheduleReview.changes, scheduleReview.tasks)
+                setNow(Date.now())
+                setScheduleMessage('Schedule changes saved.')
+              }} />
           )}
           {day.tasks.length > 0 && (
             <p className="mb-3 text-sm"><strong>{day.effortPoints} effort points</strong> · {day.demandingTasks} higher-effort {day.demandingTasks === 1 ? 'task' : 'tasks'} today</p>

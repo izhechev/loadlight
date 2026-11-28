@@ -34,6 +34,7 @@ export const tasks = pgTable('tasks', {
   startDate:        timestamp('start_date', { withTimezone: true }),
   estimatedMinutes: integer('estimated_minutes'),
   actualMinutes: integer('actual_minutes'),
+  inbox: boolean('inbox').notNull().default(false),
   notes:            text('notes').notNull().default(''),
   steps:            jsonb('steps').$type<{ name: string; done: boolean }[]>().notNull().default([]),
   status:           text('status').notNull().default('active'),  // active | completed | archived
@@ -145,6 +146,7 @@ create table tasks (
   start_date        timestamptz,
   estimated_minutes integer,
   actual_minutes integer check (actual_minutes between 1 and 10080),
+  inbox boolean not null default false,
   notes             text not null default '',
   steps             jsonb not null default '[]'::jsonb,
   status            text not null default 'active' check (status in ('active','completed','archived')),

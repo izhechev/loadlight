@@ -547,14 +547,18 @@ export default function TasksPage() {
       <div className="max-w-5xl mx-auto space-y-4">
 
         {/* Header */}
-        <div className="page-header flex items-center justify-between">
+        <div className="page-header flex flex-wrap items-center justify-between gap-3">
           <div>
             <h1 className="text-2xl font-black text-slate-800">Tasks</h1>
             <p className="text-sm text-slate-500 font-bold">{tasks.filter(t => !t.done).length} active · {tasks.filter(t => t.done).length} done</p>
           </div>
-          <Link href="/tasks/new" className="glow-button font-bold px-4 py-2.5 text-sm flex items-center gap-2">
-            <Plus className="w-4 h-4" /> Add Tasks
-          </Link>
+          <div className="flex flex-wrap items-center gap-2">
+            <Link href="/tasks/inbox" className="vista-btn-secondary px-3 py-2 text-sm">Inbox</Link>
+            <Link href="/tasks/week" className="vista-btn-secondary px-3 py-2 text-sm">Week planner</Link>
+            <Link href="/tasks/new" className="glow-button font-bold px-4 py-2.5 text-sm flex items-center gap-2">
+              <Plus className="w-4 h-4" /> Add Tasks
+            </Link>
+          </div>
         </div>
 
         {/* Controls */}

@@ -72,7 +72,7 @@ function timestampTime(timestamp?: string | null): string | undefined {
   return timestamp?.match(/[T ]((?:[01]\d|2[0-3]):[0-5]\d)/)?.[1]
 }
 
-function dueKey(deadline?: string | null): string {
+export function dueKey(deadline?: string | null): string {
   if (!deadline) return '9999'
   const time = timestampTime(deadline)
   return `${dateKey(deadline)}T${time && time !== '00:00' ? time : '23:59'}`
@@ -100,8 +100,9 @@ function firstFreeSlot(blocked: Slot[], from: number, until: number, duration: n
 
 export function buildSchedule(
   tasks: SchedulableTask[],
-  { today, currentTime, overflowDate, text = '', nowMs = Date.now(), availability }:
-    { today: string; currentTime: string; overflowDate?: string; text?: string; nowMs?: number; availability?: PlanningAvailability },
+  { today, currentTime, overflowDate, text = '', nowMs = Date.now(), availability, includeLaterDeadlines = false }:
+    { today: string; currentTime: string; overflowDate?: string; text?: string; nowMs?: number;
+      availability?: PlanningAvailability; includeLaterDeadlines?: boolean },
 ): DaySchedule {
   const now = clockMinutes(currentTime)
   const configuredStart = availability?.workStart ? clockMinutes(availability.workStart) : WORK_START_MIN
@@ -197,7 +198,7 @@ export function buildSchedule(
     const recurringAnchor = recurringSlot && dueKey(anchor) === dueKey(recurringSlot) ? recurringSlot : null
     if (anchor && dateKey(anchor) > date && dateKey(anchor) !== next) return []
     if (!anchor && earliestDate && earliestDate > next) return []
-    if (!anchor && !earliestDate && deadline && dateKey(deadline) > cutoff) return []
+    if (!includeLaterDeadlines && !anchor && !earliestDate && deadline && dateKey(deadline) > cutoff) return []
     return [{ ...task, id, deadline, duration, anchor, skip, recurringAnchor, earliestDate }]
   }))
 
@@ -255,7 +256,8 @@ export function buildSchedule(
       if (dueToday) todayDeadlinesEnd = Math.max(todayDeadlinesEnd, fitToday + task.duration)
       continue
     }
-    const fitLater = firstFreeSlot(overflowDay.blocked, overflowDay.start, deadlineLimit(task, overflowDay), task.duration)
+    const fitLater = task.earliestDate && task.earliestDate > next ? null :
+      firstFreeSlot(overflowDay.blocked, overflowDay.start, deadlineLimit(task, overflowDay), task.duration)
     if (fitLater !== null) add(task, overflowDay, fitLater)
     else unscheduled(task, task.deadline ? DEADLINE_NO_ROOM : 'No room on either planning day.')
   }

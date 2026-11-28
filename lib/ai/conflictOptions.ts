@@ -1,8 +1,10 @@
 import { buildSchedule, WORK_END_MIN, type DaySchedule } from '@/lib/utils/scheduling'
 import type { PlanningAvailability } from '@/lib/utils/availability'
+import type { TaskScheduleChange } from '@/lib/data/tasks'
 
 type Commitment = {
   index: number
+  editableId?: string
   name: string
   start: string | null
   end: string | null
@@ -12,10 +14,12 @@ type Commitment = {
   difficulty?: number
 }
 
+type ConflictResolution = { text: string; changes: TaskScheduleChange[] }
+
 export function conflictOptions(
   tasks: Commitment[], movable: Commitment[], missed: ReadonlySet<string>, baseline: DaySchedule,
   today: string, currentTime: string, availability?: PlanningAvailability,
-): string[] {
+): ConflictResolution[] {
   if (!movable.length && !missed.size) return []
   const now = today + 'T' + currentTime
   const fixed = tasks.filter(task => task.start && task.end)
@@ -46,21 +50,26 @@ export function conflictOptions(
     if ([...protectedIds].some(id => !slots.has(id))) return
     if (move && slots.get(String(move.task.index))?.start_date !== move.start) return
     const steps: string[] = []
+    const changes: TaskScheduleChange[] = []
     if (move) {
       const { start_date, end_date } = slots.get(String(move.task.index))!
       steps.push(`Ask to move “${move.task.name}” to ${time(start_date)}–${time(end_date)}.`)
+      if (move.task.editableId) {
+        changes.push({ id: move.task.editableId, field: move.task.start === move.task.deadline ? 'startAndDeadline' : 'startDate', to: start_date })
+      }
     }
     for (const task of due) {
       const deadline = extensions.get(task.index)
       const slot = slots.get(String(task.index))
       if (deadline && slot && slot.end_date <= deadline) {
         steps.push(`Ask to extend “${task.name}” to ${time(deadline)} and work on it ${time(slot.start_date)}–${time(slot.end_date)}.`)
+        if (task.editableId) changes.push({ id: task.editableId, field: 'deadline', to: deadline })
       }
     }
-    return steps.length ? steps.join(' ') : undefined
+    if (steps.length) return { text: steps.join(' '), changes: changes.length === steps.length ? changes : [] }
   }
 
-  const options: string[] = []
+  const options: ConflictResolution[] = []
   for (const task of movable.filter(task => task.start && task.start > now && task.start.startsWith(today)).slice(0, 2)) {
     const earliest = Math.ceil(Math.max(minuteOfDay(now) + 1, minuteOfDay(task.start!) + 1) / 15) * 15
     for (let minute = earliest; minute + task.minutes <= WORK_END_MIN; minute += 15) {

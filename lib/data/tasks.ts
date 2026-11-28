@@ -56,6 +56,7 @@ export interface Task {
   startDate?: string | null
   estimatedMinutes?: number | null
   actualMinutes?: number | null
+  inbox?: boolean
   notes: string
   status: 'active' | 'completed' | 'archived'
   recurring: string
@@ -196,19 +197,27 @@ function withBackfilledDeadline<T extends Pick<Task, 'deadline' | 'startDate' | 
   return task
 }
 
-export async function getTasks(includeArchived = false): Promise<Task[]> {
+export async function getTasks(includeArchived = false, inbox = false): Promise<Task[]> {
   if (isLocalMode()) {
     const tasks = lsGetTasks()
     const repaired = tasks.map(withBackfilledDeadline)
     // Persist any backfilled deadlines so they stay stable across loads
     if (repaired.some((t, i) => t !== tasks[i])) lsSetTasks(repaired)
-    return includeArchived ? repaired : repaired.filter(t => t.status !== 'archived')
+    return repaired.filter(task => Boolean(task.inbox) === inbox && (includeArchived || task.status !== 'archived'))
   }
 
   const supabase = createClient()
-  let query = supabase.from('tasks').select('*')
-  if (!includeArchived) query = query.neq('status', 'archived')
-  const { data, error } = await query.order('created_at', { ascending: false })
+  const list = (filterInbox: boolean) => {
+    let query = supabase.from('tasks').select('*')
+    if (filterInbox) query = query.eq('inbox', inbox)
+    if (!includeArchived) query = query.neq('status', 'archived')
+    return query.order('created_at', { ascending: false })
+  }
+  let { data, error } = await list(true)
+  if (error?.code === '42703' && /\binbox\b/i.test(error.message)) {
+    if (inbox) throw new Error('The inbox needs the latest database migration.')
+    ;({ data, error } = await list(false))
+  }
 
   if (error) throw error
 
@@ -220,7 +229,7 @@ export async function getTasks(includeArchived = false): Promise<Task[]> {
       supabase.from('tasks').update({ deadline: toUtcTs(t.deadline, true) }).eq('id', t.id).then(() => {})
     }
   })
-  return repaired
+  return repaired.filter(task => Boolean(task.inbox) === inbox)
 }
 
 /** Ensure the profiles row exists for the given user — required before any task insert (FK). */
@@ -322,6 +331,65 @@ export async function updateTask(id: string, updates: Partial<Task>): Promise<vo
 
   if (error) throw error
   clearMigrationFlagIfIntact(row)
+  notifyTasksChanged()
+}
+
+export type TaskScheduleChange = {
+  id: string
+  field: 'startDate' | 'deadline' | 'startAndDeadline'
+  to: string
+}
+
+export function sameTaskSchedule(a: readonly TaskScheduleChange[], b: readonly TaskScheduleChange[]) {
+  const byId = new Map(b.map(change => [change.id, change]))
+  return a.length === b.length && a.every(({ id, field, to }) => {
+    const change = byId.get(id)
+    return change?.field === field && change.to === to
+  })
+}
+
+export async function applyTaskSchedule(changes: TaskScheduleChange[], snapshot: readonly Task[]) {
+  if (!changes.length || new Set(changes.map(change => change.id)).size !== changes.length) {
+    throw new Error('The plan contains duplicate or empty changes.')
+  }
+  const expected = new Map(snapshot.map(task => [task.id, task]))
+  const stale = () => new Error('The task list changed. Refresh the plan and review it again.')
+  if (isLocalMode()) {
+    const tasks = lsGetTasks()
+    const current = new Map(tasks.map(task => [task.id, task]))
+    const normalize = (value?: string | null) => value?.replace(' ', 'T').slice(0, 16) ?? null
+    for (const { id } of changes) {
+      const before = expected.get(id)
+      const task = current.get(id)
+      if (!task || !before || task.done || task.status !== 'active' || task.inbox ||
+          (task.snoozedUntil ?? 0) > Date.now() || normalize(task.startDate) !== normalize(before.startDate) ||
+          normalize(task.deadline) !== normalize(before.deadline) || task.estimatedMinutes !== before.estimatedMinutes) throw stale()
+    }
+    const proposed = new Map(changes.map(change => [change.id, change]))
+    lsSetTasks(tasks.map(task => {
+      const change = proposed.get(task.id)
+      if (!change) return task
+      if (change.field === 'startAndDeadline') return { ...task, startDate: change.to, deadline: change.to }
+      return { ...task, [change.field]: change.to }
+    }))
+  } else {
+    const rows = changes.map(change => {
+      const before = expected.get(change.id)
+      if (!before) throw stale()
+      return {
+        task_id: change.id,
+        field: { startDate: 'start_date', deadline: 'deadline', startAndDeadline: 'start_and_deadline' }[change.field],
+        new_time: toUtcTs(change.to),
+        old_start: toUtcTs(before.startDate ?? null),
+        old_deadline: toUtcTs(before.deadline ?? null, true),
+        old_minutes: before.estimatedMinutes ?? null,
+      }
+    })
+    const { error } = await createClient().rpc('apply_task_schedule', { changes: rows })
+    if (error?.code === 'PGRST202') throw new Error('Saving a plan needs the latest database migration.')
+    if (error?.code === 'P0001') throw stale()
+    if (error) throw new Error('Could not save the plan. Try again.')
+  }
   notifyTasksChanged()
 }
 
@@ -499,6 +567,7 @@ function dbRowToTask(row: any): Task {
     startDate:        row.start_date ?? null,
     estimatedMinutes: row.estimated_minutes ?? null,
     actualMinutes:    row.actual_minutes ?? null,
+    inbox:            row.inbox ?? false,
     notes:            row.notes ?? '',
     status:           row.status ?? 'active',
     recurring:        row.recurring ?? 'none',
@@ -543,6 +612,7 @@ function taskToDbRow(task: Partial<Task>): Record<string, unknown> {
   if (task.startDate        !== undefined) row.start_date        = toUtcTs(task.startDate)
   if (task.estimatedMinutes !== undefined) row.estimated_minutes = task.estimatedMinutes
   if (task.actualMinutes    !== undefined) row.actual_minutes    = task.actualMinutes
+  if (task.inbox            !== undefined) row.inbox             = task.inbox
   if (task.notes            !== undefined) row.notes             = task.notes
   if (task.status           !== undefined) row.status            = task.status
   if (task.recurring        !== undefined) row.recurring         = task.recurring

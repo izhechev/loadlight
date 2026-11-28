@@ -66,7 +66,8 @@ export function triageTasks(tasks: readonly ChatTask[], today: string, currentTi
     } else if (start && !deadline) reason = onToday ? 'Planned today' : 'Planned ' + start
     const when = end && start && (onToday || !dueBy) ? start : dueBy ?? (start ?? today) + 'T23:59'
     return [{
-      index, name: task.name, priority: task.priority ?? 3, difficulty: task.difficulty, demand: task.demand_type,
+      index, editableId: task.recurring && task.recurring !== 'none' ? undefined : task.id,
+      name: task.name, priority: task.priority ?? 3, difficulty: task.difficulty, demand: task.demand_type,
       deadline, start, end, minutes, reason, when, committed: onToday || dueToday,
     }]
   })
@@ -124,10 +125,11 @@ export function triageTasks(tasks: readonly ChatTask[], today: string, currentTi
     commitments.splice(commitments.indexOf(next), 1)
     commitments.unshift(next)
   }
-  const resolutions = conflictOptions(
+  const resolutionOptions = conflictOptions(
     [...commitments, ...flexible.filter(task => task.end || task.deadline)],
     [...movable.values()].sort((a, b) => (b.start ?? '').localeCompare(a.start ?? '')),
     missed, plan, today, currentTime, availability,
   )
-  return { commitments, flexible, next, appointment: booking ?? null, conflicts, resolutions }
+  return { commitments, flexible, next, appointment: booking ?? null, conflicts, resolutionOptions,
+    resolutions: resolutionOptions.map(option => option.text) }
 }

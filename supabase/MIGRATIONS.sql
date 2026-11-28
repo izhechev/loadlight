@@ -116,3 +116,42 @@ grant execute on function public.complete_recurring_task(uuid, timestamptz) to a
 
 alter table public.tasks
   add column if not exists actual_minutes integer check (actual_minutes between 1 and 10080);
+
+alter table public.tasks add column if not exists inbox boolean not null default false;
+
+create or replace function public.apply_task_schedule(changes jsonb)
+returns void
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  requested integer;
+  changed integer;
+begin
+  if auth.uid() is null or jsonb_typeof(changes) is distinct from 'array' then
+    raise exception 'Invalid schedule request.';
+  end if;
+  requested := jsonb_array_length(changes);
+  if requested < 1 then
+    raise exception 'Invalid number of schedule changes.';
+  end if;
+  update public.tasks t
+    set start_date = case when c.field in ('start_date', 'start_and_deadline') then c.new_time else t.start_date end,
+        deadline = case when c.field in ('deadline', 'start_and_deadline') then c.new_time else t.deadline end
+  from jsonb_to_recordset(changes) as c(task_id uuid, field text, new_time timestamptz,
+    old_start timestamptz, old_deadline timestamptz, old_minutes integer)
+  where t.id = c.task_id and t.user_id = auth.uid() and t.status = 'active' and not t.inbox
+    and (t.snoozed_until is null or t.snoozed_until <= now())
+    and c.new_time is not null and c.field in ('start_date', 'deadline', 'start_and_deadline')
+    and t.start_date is not distinct from c.old_start
+    and t.deadline is not distinct from c.old_deadline
+    and t.estimated_minutes is not distinct from c.old_minutes;
+  get diagnostics changed = row_count;
+  if changed <> requested then
+    raise exception 'The task list changed. Review the schedule again.';
+  end if;
+end;
+$$;
+revoke execute on function public.apply_task_schedule(jsonb) from public, anon;
+grant execute on function public.apply_task_schedule(jsonb) to authenticated;
