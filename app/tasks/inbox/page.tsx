@@ -19,6 +19,7 @@ function InboxEditor({ task, onClose, onSave }: { task: Task; onClose: () => voi
   const [deadline, setDeadline] = useState('')
   const [minutes, setMinutes] = useState('')
   const [details, setDetails] = useState<TaskPreview | null>(null)
+  const [source, setSource] = useState<'gemini' | 'groq' | 'rules' | null>(null)
   const [answer, setAnswer] = useState('')
   const [clarifying, setClarifying] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -32,7 +33,7 @@ function InboxEditor({ task, onClose, onSave }: { task: Task; onClose: () => voi
     const today = localDateStr()
     const categoryNames = categories.map(category => category.name)
     try {
-      let result: { tasks?: TaskPreview[]; unclearTasks?: string[]; blocked?: boolean }
+      let result: { tasks?: TaskPreview[]; unclearTasks?: string[]; blocked?: boolean; source?: 'gemini' | 'groq' }
       try {
         const response = await fetch('/api/ai/extract', {
           method: 'POST', headers: { 'Content-Type': 'application/json' },
@@ -50,6 +51,7 @@ function InboxEditor({ task, onClose, onSave }: { task: Task; onClose: () => voi
         return
       }
       setDetails(draft)
+      setSource(result.source ?? 'rules')
       setName(draft.name)
       if (draft.deadline) setDeadline(toInputDt(draft.deadline))
       if (draft.start_date) setStart(toInputDt(draft.start_date))
@@ -100,7 +102,7 @@ function InboxEditor({ task, onClose, onSave }: { task: Task; onClose: () => voi
     <>
       <form onSubmit={save} className="space-y-3">
         <label className="block text-sm font-bold">Task name
-          <input className={inputStyle} value={name} onChange={event => { setName(event.target.value); setDetails(null) }}
+          <input className={inputStyle} value={name} onChange={event => { setName(event.target.value); setDetails(null); setSource(null) }}
             required maxLength={512} disabled={busy} />
         </label>
         <div className="grid gap-3 sm:grid-cols-2">
@@ -117,6 +119,9 @@ function InboxEditor({ task, onClose, onSave }: { task: Task; onClose: () => voi
               onChange={event => setMinutes(event.target.value)} disabled={busy} />
           </label>
         </div>
+        {source && <p role="status" className="text-sm text-slate-700">
+          {source === 'rules' ? 'Clarified using local rules.' : `Clarified with ${source === 'gemini' ? 'Gemini' : 'Groq'}.`}
+        </p>}
         {error && !clarifying && <p role="alert" className="text-sm text-red-800">{error}</p>}
         <div className="flex flex-wrap gap-2">
           <button type="submit" disabled={busy} className="glow-button px-3 py-2 text-sm font-bold">Move to Tasks</button>

@@ -7,7 +7,7 @@ function denyGeminiAccess(reason: string, expected = false) {
   return null
 }
 
-export async function getGeminiAccess() {
+export async function getGeminiAccess(priority: 'interactive' | 'background' = 'interactive') {
   const apiKey = process.env.GOOGLE_API_KEY?.trim() || process.env.GEMINI_API_KEY?.trim()
   const groqKey = process.env.GROQ_API_KEY?.trim()
   if (!apiKey && !groqKey) return denyGeminiAccess('missing_api_key')
@@ -27,7 +27,9 @@ export async function getGeminiAccess() {
     if (claims.is_anonymous === true) return denyGeminiAccess('anonymous', true)
 
     failure = 'quota_rpc_error'
-    const quota = await supabase.rpc('consume_ai_quota')
+    const quota = priority === 'background'
+      ? await supabase.rpc('consume_ai_quota', { background_request: true })
+      : await supabase.rpc('consume_ai_quota')
     if (quota.error) return denyGeminiAccess(failure)
     if (quota.data !== true) return denyGeminiAccess('quota_denied', true)
 

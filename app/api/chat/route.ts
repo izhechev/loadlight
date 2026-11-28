@@ -19,7 +19,7 @@ const triageResponseSchema = chatOutputSchemas.triage.toJSONSchema()
 delete triageResponseSchema.$schema
 
 async function generateWithAi(options: ChatGeneration) {
-  const access = await getGeminiAccess()
+  const access = await getGeminiAccess(options.mode === 'extract' || options.mode === 'breakdown' ? 'interactive' : 'background')
   if (access) {
     const body = JSON.stringify({
       systemInstruction: { parts: [{ text: options.system }] },

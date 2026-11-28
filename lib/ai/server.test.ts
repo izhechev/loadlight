@@ -60,6 +60,14 @@ describe('Gemini access', () => {
     expect(await getGeminiAccess()).toBeNull()
     expect(console.warn).toHaveBeenCalledWith('LoadLight Gemini access', { reason: 'quota_rpc_error' })
   })
+
+  it('keeps background calls out of the reserved quota', async () => {
+    auth.rpc.mockResolvedValueOnce({ data: false })
+    expect(await getGeminiAccess('background')).toBeNull()
+    expect(auth.rpc).toHaveBeenNthCalledWith(1, 'consume_ai_quota', { background_request: true })
+    expect(await getGeminiAccess()).not.toBeNull()
+    expect(auth.rpc).toHaveBeenNthCalledWith(2, 'consume_ai_quota')
+  })
 })
 
 it.each([

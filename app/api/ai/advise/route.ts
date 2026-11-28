@@ -18,7 +18,7 @@ export async function POST(request: Request) {
 
   const options = dailyAdviceOptions(body)
   if (!options.length) return unavailable()
-  const access = await getGeminiAccess()
+  const access = await getGeminiAccess('background')
   if (!access) return unavailable()
 
   const start = Date.now()

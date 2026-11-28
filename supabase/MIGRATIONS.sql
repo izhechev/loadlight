@@ -155,3 +155,65 @@ end;
 $$;
 revoke execute on function public.apply_task_schedule(jsonb) from public, anon;
 grant execute on function public.apply_task_schedule(jsonb) to authenticated;
+
+-- Reserve five of the existing twenty requests for actions the user starts.
+begin;
+
+create or replace function loadlight_private.consume_ai_quota(background_request boolean)
+returns boolean
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  caller_id uuid := auth.uid();
+  request_time timestamptz := pg_catalog.now();
+  request_limit integer := case when background_request is false then 20 else 15 end;
+  is_allowed boolean;
+begin
+  if caller_id is null or auth.jwt()->>'is_anonymous' = 'true' then
+    return false;
+  end if;
+
+  insert into loadlight_private.ai_quota as quota (user_id, started_at, request_count)
+  values (caller_id, request_time, 1)
+  on conflict (user_id) do update
+    set started_at = case
+          when quota.started_at + interval '10 minutes' <= excluded.started_at then excluded.started_at
+          else quota.started_at
+        end,
+        request_count = case
+          when quota.started_at + interval '10 minutes' <= excluded.started_at then 1
+          else quota.request_count + 1
+        end
+  where quota.started_at + interval '10 minutes' <= excluded.started_at or quota.request_count < request_limit
+  returning true into is_allowed;
+
+  return coalesce(is_allowed, false);
+end;
+$$;
+
+create or replace function loadlight_private.consume_ai_quota()
+returns boolean
+language sql
+security invoker
+set search_path = ''
+as $$
+  select loadlight_private.consume_ai_quota(false);
+$$;
+
+create or replace function public.consume_ai_quota(background_request boolean)
+returns boolean
+language sql
+security invoker
+set search_path = ''
+as $$
+  select loadlight_private.consume_ai_quota(background_request);
+$$;
+
+revoke execute on function loadlight_private.consume_ai_quota(boolean) from public, anon;
+revoke execute on function public.consume_ai_quota(boolean) from public, anon;
+grant execute on function loadlight_private.consume_ai_quota(boolean) to authenticated;
+grant execute on function public.consume_ai_quota(boolean) to authenticated;
+
+commit;
