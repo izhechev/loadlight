@@ -30,7 +30,11 @@ export default function OnboardingPage() {
   const [workType, setWorkType] = useState<WorkType | null>(null)
   const [balanceMode, setBalanceMode] = useState<BalanceMode | null>(null)
 
+  const [saving, setSaving] = useState(false)
+  const [saveError, setSaveError] = useState(false)
+
   useEffect(() => {
+    if (!isLocalMode()) return
     try {
       const stored = localStorage.getItem('loadlight-user')
       if (stored) {
@@ -45,26 +49,24 @@ export default function OnboardingPage() {
   }
 
   async function finish() {
-    localStorage.setItem('loadlight-user', JSON.stringify({
-      name,
-      workType,
-      balanceMode,
-      onboardingComplete: true,
-    }))
-
-    if (!isLocalMode() && balanceMode) {
-      await upsertProfile({
-        balanceMode: balanceMode as 'beast' | 'average' | 'chill',
-        onboardingComplete: true,
-      }).catch(() => {})
+    if (!balanceMode || saving) return
+    setSaving(true)
+    setSaveError(false)
+    try {
+      await upsertProfile({ balanceMode, onboardingComplete: true })
+      localStorage.setItem('loadlight-user', JSON.stringify({
+        name: name.trim(), workType, balanceMode, onboardingComplete: true,
+      }))
+      router.replace('/dashboard')
+    } catch {
+      setSaveError(true)
+      setSaving(false)
     }
-
-    router.push('/dashboard')
   }
 
   return (
     <div className="aero-bg min-h-screen flex items-center justify-center p-4">
-      <div className="glass-panel p-8 max-w-lg w-full">
+      <div className="glass-panel p-4 sm:p-8 max-w-lg w-full">
         {/* Logo + progress */}
         <div className="flex flex-col items-center mb-8">
           <Image src="/logo.png" alt="LoadLight" width={64} height={64} className="logo-glow-sm mb-4" />
@@ -93,7 +95,7 @@ export default function OnboardingPage() {
                 value={name}
                 onChange={e => setName(e.target.value)}
                 onKeyDown={e => { if (e.key === 'Enter' && name.trim()) go(1) }}
-                placeholder="Your name"
+                aria-label="Your name" placeholder="Your name"
                 className="w-full bg-white/60 rounded-2xl px-5 py-4 text-slate-800 font-semibold placeholder:text-slate-400 border border-white/60 focus:outline-none focus:ring-2 focus:ring-sky-300 text-lg"
               />
               <button
@@ -112,7 +114,7 @@ export default function OnboardingPage() {
                 <h1 className="text-2xl font-black text-slate-800 mb-1">What best describes you?</h1>
                 <p className="text-slate-500 text-sm">So LoadLight can tailor its workload advice.</p>
               </div>
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 min-[400px]:grid-cols-2 gap-3">
                 {WORK_TYPES.map(wt => (
                   <button
                     key={wt.id}
@@ -131,7 +133,7 @@ export default function OnboardingPage() {
               </div>
               <div className="flex gap-3">
                 <button
-                  onClick={() => go(0)}
+                  aria-label="Back" onClick={() => go(0)}
                   className="flex items-center gap-2 bg-white/40 border border-white/40 text-slate-600 font-medium px-4 py-3 rounded-2xl hover:bg-white/60 transition-colors"
                 >
                   <ArrowLeft className="w-4 h-4" />
@@ -180,19 +182,20 @@ export default function OnboardingPage() {
                 <ClassicIcon name="chart" size={14} /> LoadLight uses AI for task extraction and workload analysis only — not for mental health support.
               </p>
 
+              {saveError && <p role="alert">Could not save your profile. Check your connection and try again.</p>}
               <div className="flex gap-3">
                 <button
-                  onClick={() => go(1)}
+                  aria-label="Back" disabled={saving} onClick={() => go(1)}
                   className="flex items-center gap-2 bg-white/40 border border-white/40 text-slate-600 font-medium px-4 py-3 rounded-2xl hover:bg-white/60 transition-colors"
                 >
                   <ArrowLeft className="w-4 h-4" />
                 </button>
                 <button
                   onClick={finish}
-                  disabled={!balanceMode}
+                  disabled={!balanceMode || saving}
                   className="glow-button flex-1 text-white font-bold py-3 rounded-2xl flex items-center justify-center gap-2 disabled:opacity-40 disabled:cursor-not-allowed"
                 >
-                  Let&apos;s go! <ArrowRight className="w-4 h-4" />
+                  {saving ? 'Saving…' : "Let's go!"} <ArrowRight className="w-4 h-4" />
                 </button>
               </div>
             </div>

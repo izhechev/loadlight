@@ -1,22 +1,28 @@
 "use client"
 
-import { useState } from "react"
+import { Suspense, useState } from "react"
 import Image from "next/image"
 import Link from "next/link"
 import { createClient } from "@/lib/supabase/client"
 import { disableGuestMode, enableGuestMode } from "@/lib/data/tasks"
-import { useRouter } from "next/navigation"
+import { useRouter, useSearchParams } from "next/navigation"
 import { ArrowLeft } from "@/lib/icons"
 import styles from "./login.module.css"
 
 export default function LoginPage() {
+  return <Suspense fallback={<main className="aero-bg">Loading…</main>}><LoginForm /></Suspense>
+}
+
+function LoginForm() {
+  const params = useSearchParams()
   const router = useRouter()
   const [tab, setTab] = useState<'signin' | 'signup'>('signin')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [showPass, setShowPass] = useState(false)
   const [loading, setLoading] = useState(false)
-  const [error, setError] = useState<string | null>(null)
+  const [error, setError] = useState<string | null>(params.get('error') === 'auth_callback_failed'
+    ? 'We could not finish verification. Try signing in, or use the latest link in the browser where you signed up.' : null)
   const [verifyPending, setVerifyPending] = useState(false)
 
   function switchTab(next: 'signin' | 'signup') {
@@ -35,22 +41,36 @@ export default function LoginPage() {
       return
     }
 
-    const supabase = createClient()
-    if (tab === 'signup') {
-      const { error: err } = await supabase.auth.signUp({
-        email,
-        password,
-        options: { emailRedirectTo: `${location.origin}/auth/callback` },
-      })
-      if (err) { setError(err.message); setLoading(false) }
-      else { setVerifyPending(true); setLoading(false) }
-    } else {
-      const { error: err } = await supabase.auth.signInWithPassword({ email, password })
-      if (err) { setError(err.message); setLoading(false) }
-      else {
-        disableGuestMode()
-        router.push('/dashboard')
+    try {
+      const supabase = createClient()
+      const credentials = { email: email.trim(), password }
+      const { data, error } = tab === 'signup'
+        ? await supabase.auth.signUp({
+            ...credentials,
+            options: { emailRedirectTo: location.origin + '/auth/callback' },
+          })
+        : await supabase.auth.signInWithPassword(credentials)
+      if (error) {
+        setError(error.message)
+        return
       }
+      if (!data.session) {
+        setVerifyPending(true)
+        setPassword('')
+        return
+      }
+      disableGuestMode()
+      const { data: profile, error: profileError } = await supabase.from('profiles')
+        .select('onboarding_complete').eq('id', data.session.user.id).maybeSingle()
+      if (profileError) {
+        setError('Could not load your profile. Please try signing in again.')
+        return
+      }
+      router.replace(profile?.onboarding_complete ? '/dashboard' : '/onboarding')
+    } catch {
+      setError('Could not connect. Check your connection and try again.')
+    } finally {
+      setLoading(false)
     }
   }
 
@@ -72,9 +92,9 @@ export default function LoginPage() {
               <h1>Check your email</h1>
               <p>
                 We sent a verification link to <strong>{email}</strong>.
-                Open it to activate your account, then sign in.
+                Open the link in this browser to finish setup. If you open it elsewhere, return here and sign in.
               </p>
-              <button type="button" onClick={() => switchTab('signin')} className={styles.primary}>
+              <button type="button" disabled={loading} onClick={() => switchTab('signin')} className={styles.primary}>
                 Back to sign in
               </button>
             </div>
@@ -82,10 +102,10 @@ export default function LoginPage() {
             <>
               <h1>{tab === 'signup' ? 'Create an account' : 'Sign in'}</h1>
               <div className={styles.switcher} role="group" aria-label="Account options">
-                <button type="button" aria-pressed={tab === 'signin'} onClick={() => switchTab('signin')}>
+                <button type="button" aria-pressed={tab === 'signin'} disabled={loading} onClick={() => switchTab('signin')}>
                   Sign in
                 </button>
-                <button type="button" aria-pressed={tab === 'signup'} onClick={() => switchTab('signup')}>
+                <button type="button" aria-pressed={tab === 'signup'} disabled={loading} onClick={() => switchTab('signup')}>
                   Create account
                 </button>
               </div>
@@ -133,7 +153,7 @@ export default function LoginPage() {
               </form>
 
               <div className={styles.guest}>
-                <button type="button" onClick={() => { enableGuestMode(); router.push('/dashboard') }}>
+                <button type="button" disabled={loading} onClick={() => { enableGuestMode(); router.push('/dashboard') }}>
                   Try without an account
                 </button>
                 <p>Guest tasks are saved on this device.</p>

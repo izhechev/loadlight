@@ -418,7 +418,7 @@ export default function AddTaskPage() {
           )}
 
         {/* Input form */}
-        <div className="glass-panel p-6 anim-fade-in-up">
+        <div className="glass-panel p-3 sm:p-6 anim-fade-in-up">
             <div className="flex items-center gap-2 mb-4">
               <Zap className="w-5 h-5 text-sky-600" />
               <h2 className="font-bold text-slate-700">Natural Language Input</h2>
@@ -440,11 +440,11 @@ export default function AddTaskPage() {
               </p>
             )}
             <div className="flex justify-between items-center mt-3">
-              <p className="text-xs text-slate-400 font-bold italic">Ctrl+Enter to extract</p>
+              <p className="hidden sm:block text-xs text-slate-400 font-bold italic">Ctrl+Enter to extract</p>
               <button
                 onClick={handleExtractIntent}
                 disabled={isExtracting || saving || !input.trim()}
-                className="glow-button font-black px-5 py-2 text-sm flex items-center gap-2 disabled:opacity-50"
+                className="glow-button w-full sm:w-auto justify-center min-h-11 font-black px-5 py-2 text-sm flex items-center gap-2 disabled:opacity-50"
               >
                 {isExtracting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Brain className="w-4 h-4" />}
                 {isExtracting ? 'Extracting...' : 'Extract Tasks'}
@@ -454,7 +454,7 @@ export default function AddTaskPage() {
 
         {/* Preview */}
           {preview && (
-            <div className="glass-panel p-6 anim-fade-in-up">
+            <div className="glass-panel p-3 sm:p-6 anim-fade-in-up">
               <p className="text-xs font-black text-slate-500 uppercase tracking-widest mb-4 flex items-center gap-2">
                 <CheckCircle className="w-4 h-4 text-emerald-600" />
                 Review {preview.length} {preview.length === 1 ? 'task' : 'tasks'}
@@ -540,7 +540,7 @@ export default function AddTaskPage() {
 
                       {/* Row 2: priority + recurring */}
                       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-                        <div className="flex items-center gap-2">
+                        <div className="flex flex-wrap items-center gap-2">
                           <Flag className="w-3.5 h-3.5 text-slate-500" />
                           <span className="text-[10px] text-slate-500 font-bold uppercase tracking-wider">Priority:</span>
                           <div className="flex gap-1">
@@ -548,7 +548,7 @@ export default function AddTaskPage() {
                               <button
                                 key={p}
                                 onClick={() => updateDraft(i, { priority: p })}
-                                className={`text-[9px] px-2 py-0.5 rounded-md font-black transition-all border ${
+                                className={`text-xs min-h-10 sm:min-h-7 px-1 sm:px-2 py-0.5 rounded-md font-black transition-all border ${
                                   task.priority === p
                                     ? p === 1 ? 'bg-red-100 text-red-700 border-red-300'
                                     : p === 2 ? 'bg-orange-100 text-orange-700 border-orange-300'
@@ -565,12 +565,12 @@ export default function AddTaskPage() {
                         <div className="flex items-center gap-2 flex-wrap">
                           <RefreshCw className="w-3.5 h-3.5 text-slate-500" />
                           <span className="text-[10px] text-slate-500 font-bold uppercase tracking-wider">Repeat:</span>
-                          <div className="flex bg-sky-50/70 rounded-lg p-0.5 border border-sky-100/60">
+                          <div className="grid grid-cols-3 w-full sm:w-auto sm:flex bg-sky-50/70 rounded-lg p-0.5 border border-sky-100/60">
                             {(['none', 'daily', 'weekly', 'monthly', 'yearly'] as const).map(mode => (
                               <button
                                 key={mode}
                                 onClick={() => updateDraft(i, { recurring: mode, recurring_hours: null, recurring_days: null, times_per_day: 1 })}
-                                className={`text-[9px] px-2 py-0.5 rounded-md font-black transition-all ${
+                                className={`text-xs min-h-10 sm:min-h-7 px-1 sm:px-2 py-0.5 rounded-md font-black transition-all ${
                                   (task.recurring || 'none') === mode && !task.recurring_hours
                                     ? 'bg-white/90 text-sky-800 shadow-inner'
                                     : 'text-slate-500 hover:text-slate-700'
@@ -581,7 +581,7 @@ export default function AddTaskPage() {
                             ))}
                             <button
                               onClick={() => updateDraft(i, { recurring: 'daily', recurring_hours: task.recurring_hours ?? 8, recurring_days: null, times_per_day: 1 })}
-                              className={`text-[9px] px-2 py-0.5 rounded-md font-black transition-all ${
+                              className={`text-xs min-h-10 sm:min-h-7 px-1 sm:px-2 py-0.5 rounded-md font-black transition-all ${
                                 task.recurring_hours
                                   ? 'bg-white/90 text-violet-800 shadow-inner'
                                   : 'text-slate-500 hover:text-slate-700'
@@ -645,7 +645,7 @@ export default function AddTaskPage() {
                           aria-label="Notes"
                           maxLength={2000}
                           onChange={e => updateDraft(i, { notes: e.target.value })}
-                          className="input-skeu flex-1 text-[10px] rounded-lg px-2 py-1 text-slate-700 focus:outline-none"
+                          className="input-skeu min-w-0 flex-1 text-xs rounded-lg px-2 py-1 text-slate-700 focus:outline-none"
                         />
                       </div>
                     </div>

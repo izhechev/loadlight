@@ -136,14 +136,14 @@ export default function CategoriesPage() {
         </div>
 
         {/* View switcher */}
-        <div className="flex gap-1 glass-panel rounded-2xl p-1.5 shadow-md w-fit">
+        <div className="grid grid-cols-3 gap-1 glass-panel rounded-2xl p-1.5 shadow-md w-full sm:w-fit">
           {([
             { id: 'manage'   as const, icon: Settings2,   label: 'Manage',   sub: 'What do I have?' },
             { id: 'board'    as const, icon: LayoutGrid,  label: 'Board',    sub: 'What state is it in?' },
             { id: 'calendar' as const, icon: CalendarDays, label: 'Calendar', sub: 'When is it due?' },
           ]).map(({ id, icon: Icon, label }) => (
             <button key={id} onClick={() => setView(id)}
-              className={`flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-black transition-all ${
+              className={`flex flex-col sm:flex-row items-center justify-center gap-1.5 px-1 sm:px-4 py-2 rounded-xl text-xs font-black transition-all ${
                 view === id ? 'nav-item-active' : 'vista-chip-inactive'
               }`}>
               <Icon className="w-3.5 h-3.5" /> {label}

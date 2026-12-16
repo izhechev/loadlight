@@ -17,7 +17,7 @@ export async function GET(request: NextRequest) {
           .from('profiles')
           .select('onboarding_complete')
           .eq('id', user.id)
-          .single()
+          .maybeSingle()
 
         const destination = profile?.onboarding_complete ? '/dashboard' : '/onboarding'
         const response = NextResponse.redirect(`${origin}${destination}`)
