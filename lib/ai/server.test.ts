@@ -121,3 +121,57 @@ it('returns a blocked result without generating a draft when moderation rejects 
   expect(result.blockedCategory).toBe('hate')
   expect(fetchMock).toHaveBeenCalledTimes(1)
 })
+
+it('waits for the moderation cooldown and requires approval before generation', async () => {
+  vi.useFakeTimers()
+  try {
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const observe = vi.fn()
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(new Response(null, { status: 429, headers: { 'retry-after': '2' } }))
+      .mockResolvedValueOnce(Response.json({ choices: [{ message: { content: '{"category":"allowed"}' }, finish_reason: 'stop' }] }))
+      .mockResolvedValueOnce(Response.json({ choices: [{ message: { content: '{"tasks":[]}' }, finish_reason: 'stop' }] }))
+    vi.stubGlobal('fetch', fetchMock)
+    const result = fetchGroq('fixture', requestBody, observe)
+    await vi.advanceTimersByTimeAsync(1999)
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    await vi.advanceTimersByTimeAsync(251)
+    expect((await result).ok).toBe(true)
+    expect(observe).toHaveBeenCalledWith({ stage: 'moderation', status: 429, retrySeconds: 2 })
+    expect(fetchMock.mock.calls[0][1].body).toBe(fetchMock.mock.calls[1][1].body)
+    expect(fetchMock).toHaveBeenCalledTimes(3)
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
+it.each([429, 401, 503])('preserves status %i without disclosing error bodies or skipping moderation', async status => {
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+  const fetchMock = vi.fn().mockResolvedValue(new Response('private', { status, headers: { 'retry-after': '60' } }))
+  vi.stubGlobal('fetch', fetchMock)
+  const res = await fetchGroq('fixture', requestBody)
+  expect(res.status).toBe(status)
+  expect(await res.text()).toBe('')
+  expect(JSON.stringify(warn.mock.calls)).not.toContain('private')
+  expect(fetchMock).toHaveBeenCalledTimes(1)
+})
+
+it('stops after one rate-limit retry without repeating moderation', async () => {
+  vi.useFakeTimers()
+  try {
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(Response.json({ choices: [{ message: { content: '{"category":"allowed"}' }, finish_reason: 'stop' }] }))
+      .mockImplementation(async () => new Response(null, { status: 429, headers: { 'Retry-After': '1' } }))
+    vi.stubGlobal('fetch', fetchMock)
+    const observe = vi.fn()
+    const result = fetchGroq('fixture', requestBody, observe)
+    await vi.advanceTimersByTimeAsync(1300)
+    expect((await result).status).toBe(429)
+    expect(observe).toHaveBeenCalledWith({ stage: 'generation', status: 429, retrySeconds: 1 })
+    expect(fetchMock).toHaveBeenCalledTimes(3)
+    expect(fetchMock.mock.calls[1][1].body).toBe(fetchMock.mock.calls[2][1].body)
+  } finally {
+    vi.useRealTimers()
+  }
+})

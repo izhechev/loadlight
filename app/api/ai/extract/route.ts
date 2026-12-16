@@ -1,6 +1,6 @@
 import { nextDateForWeekday } from '@/lib/utils/dateWords'
 import { readAiRequest } from '@/lib/ai/request'
-import { extractIssueCodes, extractOutputSchema, extractRequestSchema, geminiExtractSchema, type ExtractedTask } from '@/lib/ai/schemas'
+import { extractIssueCodes, parseExtraction, extractRequestSchema, geminiExtractSchema, type ExtractedTask } from '@/lib/ai/schemas'
 import { aiBlocked, aiModels, fetchGemini, fetchGroq, GROQ_MODEL, geminiText, modelProvider, getGeminiAccess, readGeminiJson, recordAiCall, type GeminiResponse } from '@/lib/ai/server'
 import { extractTaskDrafts, taskPreview, type TaskDraft } from '@/lib/ai/taskExtraction'
 
@@ -148,7 +148,7 @@ export async function POST(request: Request) {
         console.warn('LoadLight Gemini extraction', { model, reason })
         continue
       }
-      const parsed = extractOutputSchema.safeParse(readGeminiJson(raw))
+      const parsed = parseExtraction(readGeminiJson(raw))
       if (!parsed.success) {
         reason = 'invalid_schema'
         console.warn('LoadLight Gemini extraction', { model, reason, issues: extractIssueCodes(parsed.error) })

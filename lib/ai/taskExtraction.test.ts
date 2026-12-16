@@ -313,3 +313,13 @@ describe('extract route', () => {
     })
   })
 })
+
+it('keeps valid tasks when only an optional follow-up is malformed', async () => {
+  const { parseExtraction } = await import('./schemas')
+  const clarification = { question: 'When?', taskName: '', options: [{ label: 'Once', recurring: 'none' }] }
+  const task = { name: 'Lecture', category: 'Study', startDate: '2026-12-17T10:00' }
+  expect(parseExtraction({ tasks: [task], clarification })).toMatchObject({
+    success: true, data: { tasks: [task], clarification: null },
+  })
+  expect(parseExtraction({ tasks: [{ ...task, deadline: 'bad' }], clarification }).success).toBe(false)
+})

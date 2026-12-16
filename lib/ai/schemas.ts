@@ -176,6 +176,14 @@ export const extractOutputSchema = z.object({
   unclearTasks: z.array(name).max(60).nullish(),
 })
 
+// A malformed optional follow-up must not discard a valid set of tasks.
+export function parseExtraction(value: unknown) {
+  const parsed = extractOutputSchema.safeParse(value)
+  if (parsed.success || !parsed.error.issues.every(issue => issue.path[0] === 'clarification')) return parsed
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return parsed
+  return extractOutputSchema.safeParse({ ...value, clarification: null })
+}
+
 export const geminiExtractSchema = z.toJSONSchema(extractOutputSchema, {
   override: ({ zodSchema, jsonSchema }) => {
     // Validate full dates and size limits locally to keep Gemini's output grammar small.
