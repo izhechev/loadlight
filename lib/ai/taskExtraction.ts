@@ -87,6 +87,9 @@ function normalizeSchedule(line: string, today: string) {
     .replace(/(?<!\p{L})(утре|днес|вчера)(?!\p{L})/giu, word =>
       ({ 'утре': 'tomorrow', 'днес': 'today', 'вчера': 'yesterday' })[word.toLowerCase()] ?? word)
     .replace(/(?:^|\s)в\s+(?=\d{1,2}:\d{2})/giu, ' at ')
+    .replace(/\b(?:the )?day after tomorrow\b/gi, 'in two days')
+    .replace(/(?<!\p{L})вдругиден(?!\p{L})/giu, 'in two days')
+    .replace(/\b(?:a |one )?quarter (?:of )?(?:an? )?hour\b/gi, '15 minutes')
     .replace(/\bhalf (?:an? )?hour\b/gi, '30 minutes')
     .replace(relativeDay, (_, count) => asDateString(Date.parse(today) + namedNumber(count) * 86_400_000))
     .replace(monthDate, (original, month, day, year) => {

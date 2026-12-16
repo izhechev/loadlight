@@ -26,6 +26,8 @@ describe('local task extraction', () => {
   })
 
   it.each([
+    ['Practice piano the day after tomorrow for a quarter of an hour', { name: 'Practice piano', deadline: '2026-11-30', estimatedMinutes: 15 }],
+    ['Среща вдругиден в 15:00', { name: 'Среща', startDate: '2026-11-30T15:00' }],
     ['Meeting tomorrow from 14:00 to 15:30', { name: 'Meeting', startDate: '2026-11-29T14:00', deadline: null, estimatedMinutes: 90 }],
     ['Lecture tomorrow at 10:00', { name: 'Lecture', startDate: '2026-11-29T10:00', deadline: null }],
     ['Среща утре в 15:00', { name: 'Среща', startDate: '2026-11-29T15:00', deadline: null }],
