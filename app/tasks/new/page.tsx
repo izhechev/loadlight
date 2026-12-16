@@ -422,6 +422,7 @@ export default function AddTaskPage() {
             <div className="flex items-center gap-2 mb-4">
               <Zap className="w-5 h-5 text-sky-600" />
               <h2 className="font-bold text-slate-700">Natural Language Input</h2>
+              <a href="/tasks/compare">Compare sample tasks</a>
             </div>
             <textarea
               autoFocus
