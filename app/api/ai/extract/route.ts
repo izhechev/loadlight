@@ -1,3 +1,4 @@
+import { nextDateForWeekday } from '@/lib/utils/dateWords'
 import { readAiRequest } from '@/lib/ai/request'
 import { extractIssueCodes, extractOutputSchema, extractRequestSchema, geminiExtractSchema, type ExtractedTask } from '@/lib/ai/schemas'
 import { aiBlocked, aiModels, fetchGemini, fetchGroq, GROQ_MODEL, geminiText, modelProvider, getGeminiAccess, readGeminiJson, recordAiCall, type GeminiResponse } from '@/lib/ai/server'
@@ -10,6 +11,7 @@ Each task has name, category, lifeDomain, demandType, difficulty, priority, dead
 - demandType is cognitive, emotional, creative, routine or physical. Difficulty is 1–5 and priority is 1–4. Judge effort by the work described, such as troubleshooting or a difficult conversation versus uploading a file, independently of the duration.
 - Put the exact extracted names of all tasks whose action, subject, or meaning is unclear into unclearTasks. Keep them as drafts and leave their unclear details unset. Return an empty array when no task needs explanation.
 - Use YYYY-MM-DD for date-only deadlines and YYYY-MM-DDTHH:mm for a date with a time. Use the provided date as the reference for relative days and weekdays. Use null when there is no date or time. Use startDate for an appointment at a fixed time. Use deadline for an action that needs to finish by a time.
+- Use weekdayDates for the next occurrence of each weekday. Never invent midnight or 23:59 for date-only tasks. Never put the start after the deadline.
 - estimatedMinutes is minutes only when the user gives a duration. Use null otherwise.
 - recurring is none, daily, weekly, monthly or yearly. Preserve explicit cadence. Use recurringHours for every N hours and recurringDays for every N days, or the month/year interval for monthly/yearly tasks.
 - Create one task per explicit daily time and use timesPerDay = 1 for each. Use timesPerDay greater than 1 only for a daily count without separate times.`
@@ -35,6 +37,12 @@ function knownDetails(model: ExtractedTask, local?: TaskDraft): ReviewedTask {
     recurringHours: recurrence.recurringHours ?? null,
     recurringDays: recurrence.recurringDays ?? null,
     timesPerDay: recurrence.timesPerDay ?? 1,
+  }
+  if (draft.startDate && draft.deadline) {
+    const end = draft.deadline.length === 10 ? draft.deadline + 'T23:59' : draft.deadline.slice(0, 16)
+    if (draft.startDate.slice(0, 16) > end) {
+      return { ...draft, startDate: null, reviewSchedule: true }
+    }
   }
   const conflict = (model.startDate && model.startDate.slice(0, 16) !== draft.startDate?.slice(0, 16)) ||
     (model.deadline && model.deadline.slice(0, 16) !== draft.deadline?.slice(0, 16)) ||
@@ -102,10 +110,13 @@ export async function POST(request: Request) {
   const access = await getGeminiAccess()
   if (!access) return offline()
 
+  const weekdays = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
+  const weekdayDates = Object.fromEntries(weekdays.map((name, index) =>
+    [name, nextDateForWeekday(index, Date.parse(today))]))
   const requestBody = JSON.stringify({
     systemInstruction: { parts: [{ text: clarifying ? SYSTEM_PROMPT +
       '\nThe user is explaining one existing draft. Interpret the answer as a single task and use the original title only as context. Only extract times, dates and durations stated in the answer.' : SYSTEM_PROMPT }] },
-    contents: [{ parts: [{ text: JSON.stringify({ today, categories, text, clarifying }) }] }],
+    contents: [{ parts: [{ text: JSON.stringify({ today, weekdayDates, categories, text, clarifying }) }] }],
     generationConfig: { maxOutputTokens: 8192, responseMimeType: 'application/json', responseJsonSchema: geminiExtractSchema },
     safetySettings: SAFETY_SETTINGS,
   })

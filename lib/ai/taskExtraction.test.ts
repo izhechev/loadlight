@@ -105,6 +105,29 @@ describe('extract route', () => {
     expect(provider.recordAiCall).toHaveBeenCalledOnce()
   })
 
+  it('keeps each sentence on its own weekday despite incorrect provider dates', async () => {
+    respondFromGemini([
+      { name: 'Print the slides', category: 'Study', deadline: '2026-12-04T12:00' },
+      { name: 'Rehearse the presentation', category: 'Study', startDate: '2026-12-05T00:00', deadline: '2026-12-04T23:59' },
+    ])
+    const response = await extract('Print the slides by Thursday at noon. Afterwards, rehearse the presentation for forty minutes on Friday.')
+    expect(await response.json()).toMatchObject({
+      offline: false, tasks: [
+        { deadline: '2026-12-03T12:00', start_date: null, reviewSchedule: true },
+        { deadline: '2026-12-04', start_date: null, estimated_minutes: 40, reviewSchedule: true },
+      ],
+    })
+    const body = JSON.parse(provider.fetchGemini.mock.calls[0][2])
+    expect(JSON.parse(body.contents[0].parts[0].text).weekdayDates.Thursday).toBe('2026-12-03')
+  })
+
+  it('removes a model start after the deadline when there is no local time', async () => {
+    respondFromGemini([{ name: 'Rehearse', category: 'Study', startDate: '2026-12-05T00:00', deadline: '2026-12-04T23:59' }])
+    expect(await (await extract('Rehearse')).json()).toMatchObject({
+      tasks: [{ start_date: null, reviewSchedule: true }],
+    })
+  })
+
   it('flags disagreement on appointment timing', async () => {
     respondFromGemini([{ name: 'Lecture', deadline: '2026-11-30T10:00', category: 'Study' }])
     expect(await (await extract('Lecture tomorrow at 10:00')).json()).toMatchObject({

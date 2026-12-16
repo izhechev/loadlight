@@ -26,7 +26,7 @@ const WEEKDAY = 'sunday|monday|tuesday|wednesday|thursday|friday|saturday|нед
 const DAY = String.raw`\d{4}-\d{2}-\d{2}|today|tomorrow|yesterday|(?:next\s+)?(?:${WEEKDAY})`
 const COUNT = 'one|two|three|four|five|six|seven|eight|nine|ten'
 const numberWords = COUNT.split('|')
-const ACTION = 'add|book|buy|call|check|clean|complete|cook|do|email|finish|get|go|hit|make|meet|order|pay|pick|practice|prepare|read|renew|review|run|schedule|send|shop|start|study|submit|take|text|visit|walk|wash|water|work|write'
+const ACTION = 'add|book|buy|call|check|clean|complete|cook|do|email|finish|get|go|hit|make|meet|order|pay|pick|practice|prepare|print|read|rehearse|renew|review|run|schedule|send|shop|start|study|submit|take|text|visit|walk|wash|water|work|write'
 const MAX_TASKS = 60
 const RULES: [RegExp, LifeDomain, TaskDraft['demandType'], string][] = [
   [/\b(run|jog|gym|workout|yoga|train|exercise|swim|walk)\b/i, 'health', 'physical', 'Exercise'],
@@ -82,8 +82,13 @@ const months = 'january february march april may june july august september octo
 const monthDate = new RegExp('\\b(' + months.join('|') + ')\\s+(\\d{1,2})(?:st|nd|rd|th)?(?:,?\\s+(\\d{4}))?\\b', 'gi')
 const relativeDay = new RegExp('\\bin\\s+(\\d{1,3}|' + COUNT + ')\\s+days?\\b', 'gi')
 
+const minuteWords = ['ten', 'twenty', 'thirty', 'forty', 'fifty', 'sixty']
+
 function normalizeSchedule(line: string, today: string) {
   return line
+    .replace(/\bnoon\b/gi, '12:00')
+    .replace(/\b(ten|twenty|thirty|forty|fifty|sixty) (?:minutes?|mins?)\b/gi,
+      (_, word) => String((minuteWords.indexOf(word.toLowerCase()) + 1) * 10) + ' minutes')
     .replace(/(?<!\p{L})(утре|днес|вчера)(?!\p{L})/giu, word =>
       ({ 'утре': 'tomorrow', 'днес': 'today', 'вчера': 'yesterday' })[word.toLowerCase()] ?? word)
     .replace(/(?:^|\s)в\s+(?=\d{1,2}:\d{2})/giu, ' at ')
@@ -207,7 +212,7 @@ function extractLine(line: string, today: string, categories?: string[]): TaskDr
 }
 
 export function extractTaskDrafts(text: string, today: string, categories?: string[]): TaskDraft[] {
-  const separator = new RegExp(String.raw`[\r\n;]+|,(?=\s*(?:and\s+)?(?:${ACTION})\b)|\s+(?:and(?:\s+(?:then|also))?|then)\s+(?=(?:${ACTION})\b)`, 'gi')
+  const separator = new RegExp(String.raw`[\r\n;]+|\.\s+(?:(?:afterwards?|then),?\s+)?(?=(?:${ACTION})\b)|,(?=\s*(?:and\s+)?(?:${ACTION})\b)|\s+(?:and(?:\s+(?:then|also))?|then)\s+(?=(?:${ACTION})\b)`, 'gi')
   return text.split(separator)
     .map(line => line.trim().replace(/^(?:[-*•]\s+|\d+[.)]\s+|and(?:\s+(?:then|also))?\s+|then\s+)/i, ''))
     .filter(Boolean)
