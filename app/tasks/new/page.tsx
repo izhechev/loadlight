@@ -460,6 +460,10 @@ export default function AddTaskPage() {
                 Review {preview.length} {preview.length === 1 ? 'task' : 'tasks'}
               </p>
 
+              {preview.length > 1 && preview.some(task => !task.deadline && !task.start_date) &&
+                preview.some(task => task.deadline || task.start_date) && /\b(and|then)\b/i.test(input) && (
+                <p className="mb-3 text-sm text-amber-900" role="status">Does the date apply to more than one task? Check the undated tasks before saving.</p>
+              )}
               <div className="space-y-3">
                 {preview.map((task, i) => {
                   const catName = (task.category || 'Personal').toLowerCase()
@@ -484,6 +488,9 @@ export default function AddTaskPage() {
                         <Trash2 className="w-3.5 h-3.5" />
                       </button>
                     </div>
+                    {task.reviewSchedule && (
+                      <p role="status" className="px-4 pb-2 text-sm text-amber-900">The AI and local planner read the timing differently. Check the start, due date and duration before saving.</p>
+                    )}
                     {/* Date / time / priority / notes row */}
                     <div className="px-4 pb-3 border-t border-sky-100/50 pt-2 space-y-2">
 

@@ -26,7 +26,7 @@ const WEEKDAY = 'sunday|monday|tuesday|wednesday|thursday|friday|saturday|нед
 const DAY = String.raw`\d{4}-\d{2}-\d{2}|today|tomorrow|yesterday|(?:next\s+)?(?:${WEEKDAY})`
 const COUNT = 'one|two|three|four|five|six|seven|eight|nine|ten'
 const numberWords = COUNT.split('|')
-const ACTION = 'add|book|buy|call|check|clean|complete|cook|do|email|finish|get|go|make|meet|order|pay|pick|practice|prepare|read|renew|review|run|schedule|send|shop|start|study|submit|take|text|visit|walk|wash|water|work|write'
+const ACTION = 'add|book|buy|call|check|clean|complete|cook|do|email|finish|get|go|hit|make|meet|order|pay|pick|practice|prepare|read|renew|review|run|schedule|send|shop|start|study|submit|take|text|visit|walk|wash|water|work|write'
 const MAX_TASKS = 60
 const RULES: [RegExp, LifeDomain, TaskDraft['demandType'], string][] = [
   [/\b(run|jog|gym|workout|yoga|train|exercise|swim|walk)\b/i, 'health', 'physical', 'Exercise'],
@@ -78,7 +78,38 @@ function namedNumber(value?: string) {
   return Number(value) || numberWords.indexOf(value.toLowerCase()) + 1
 }
 
+const months = 'january february march april may june july august september october november december'.split(' ')
+const monthDate = new RegExp('\\b(' + months.join('|') + ')\\s+(\\d{1,2})(?:st|nd|rd|th)?(?:,?\\s+(\\d{4}))?\\b', 'gi')
+const relativeDay = new RegExp('\\bin\\s+(\\d{1,3}|' + COUNT + ')\\s+days?\\b', 'gi')
+
+function normalizeSchedule(line: string, today: string) {
+  return line
+    .replace(/(?<!\p{L})(утре|днес|вчера)(?!\p{L})/giu, word =>
+      ({ 'утре': 'tomorrow', 'днес': 'today', 'вчера': 'yesterday' })[word.toLowerCase()] ?? word)
+    .replace(/(?:^|\s)в\s+(?=\d{1,2}:\d{2})/giu, ' at ')
+    .replace(/\bhalf (?:an? )?hour\b/gi, '30 minutes')
+    .replace(relativeDay, (_, count) => asDateString(Date.parse(today) + namedNumber(count) * 86_400_000))
+    .replace(monthDate, (original, month, day, year) => {
+      const index = months.indexOf(month.toLowerCase())
+      let target = Number(year ?? today.slice(0, 4))
+      if (!year && Date.UTC(target, index, Number(day)) < Date.parse(today)) target++
+      const date = new Date(Date.UTC(target, index, Number(day)))
+      return date.getUTCMonth() === index && date.getUTCFullYear() === target ? asDateString(date.getTime()) : original
+    })
+}
+
+const rangePattern = new RegExp('\\b(?:from\\s+)?(' + CLOCK + ')\\s*(?:to|until|[-–])\\s*(' + CLOCK + ')\\b', 'i')
+
+function clockMinutes(value: string) {
+  const [hours, minutes] = asClock(value).split(':').map(Number)
+  return hours * 60 + minutes
+}
+
 function extractLine(line: string, today: string, categories?: string[]): TaskDraft[] {
+  line = normalizeSchedule(line, today)
+  const range = line.match(rangePattern)
+  const span = range && !/\b(?:daily|every|each|weekly|monthly|yearly)\b/i.test(line) ? clockMinutes(range[2]) - clockMinutes(range[1]) : 0
+  if (range && span > 0) line = line.replace(range[0], range[1])
   line = line.replace(/(\b\d{4}-\d{2}-\d{2})T(?=\d{1,2}:\d{2}\b)/g, '$1 at ')
   const start = line.match(new RegExp(String.raw`\bstart(?:ing|s)?\s+(?:on\s+|at\s+)?(?:(?:${DAY})(?:\s+(?:at\s+)?(?:${CLOCK}))?|(?:${CLOCK}))`, 'i'))?.[0]
   const startDay = start ? taskDay(start, today) : null
@@ -152,7 +183,7 @@ function extractLine(line: string, today: string, categories?: string[]): TaskDr
   const startDate = startTime ? `${startDay ?? today}T${asClock(startTime)}` : startDay
   const slots = recurring === 'daily' ? [...new Set(clocks)] : clocks.slice(0, 1)
   const appointment = recurring === 'none' && !start && clocks.length === 1
-    && /\b(appointment|meeting|doctor|dentist|interview|class|lesson|pick[- ]?up|drop[- ]?off)\b/i.test(name)
+    && (span > 0 || /\b(appointment|meeting|doctor|dentist|interview|class|lecture|lesson|pick[- ]?up|drop[- ]?off)\b|(?<!\p{L})(среща|лекция)(?!\p{L})/iu.test(name))
     && !/\b(by|before|due)\s/i.test(line)
   return (slots.length ? slots : [null]).map(time => ({
     name,
@@ -163,7 +194,7 @@ function extractLine(line: string, today: string, categories?: string[]): TaskDr
     priority: 3,
     deadline: appointment ? null : time ? `${baseDate}T${time}` : dates ?? (recurring !== 'none' ? today : null),
     startDate: appointment ? `${baseDate}T${time}` : startDate,
-    estimatedMinutes: duration > 0 ? Math.min(Math.round(duration), 10_080) : null,
+    estimatedMinutes: span > 0 ? span : duration > 0 ? Math.min(Math.round(duration), 10_080) : null,
     notes: '',
     recurring,
     recurringHours,
@@ -173,7 +204,7 @@ function extractLine(line: string, today: string, categories?: string[]): TaskDr
 }
 
 export function extractTaskDrafts(text: string, today: string, categories?: string[]): TaskDraft[] {
-  const separator = new RegExp(String.raw`[\r\n;]+|,(?!\s*(?:${CLOCK}|\d{4}\b))|\s+(?:and(?:\s+(?:then|also))?|then)\s+(?=(?:${ACTION})\b)`, 'gi')
+  const separator = new RegExp(String.raw`[\r\n;]+|,(?=\s*(?:and\s+)?(?:${ACTION})\b)|\s+(?:and(?:\s+(?:then|also))?|then)\s+(?=(?:${ACTION})\b)`, 'gi')
   return text.split(separator)
     .map(line => line.trim().replace(/^(?:[-*•]\s+|\d+[.)]\s+|and(?:\s+(?:then|also))?\s+|then\s+)/i, ''))
     .filter(Boolean)
@@ -196,7 +227,7 @@ export function taskPreview({
   }
 }
 
-export type TaskPreview = ReturnType<typeof taskPreview>
+export type TaskPreview = ReturnType<typeof taskPreview> & { reviewSchedule?: boolean }
 export function needsTaskDetails(name: string) {
   const title = name.trim().replace(/[.!?]+$/, '')
   return /^(?:(?:do|handle|fix|sort out|finish|review|check|work on|take care of|deal with)\s+)?(?:(?:the|that|this|some|my)\s+)?(?:it|stuff|things?|something|task|whatever|tbd|todo|[?]+)$/i.test(title)

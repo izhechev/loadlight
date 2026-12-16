@@ -26,6 +26,16 @@ describe('local task extraction', () => {
   })
 
   it.each([
+    ['Meeting tomorrow from 14:00 to 15:30', { name: 'Meeting', startDate: '2026-11-29T14:00', deadline: null, estimatedMinutes: 90 }],
+    ['Lecture tomorrow at 10:00', { name: 'Lecture', startDate: '2026-11-29T10:00', deadline: null }],
+    ['Среща утре в 15:00', { name: 'Среща', startDate: '2026-11-29T15:00', deadline: null }],
+    ['Submit report in two days', { name: 'Submit report', deadline: '2026-11-30' }],
+    ['Finish lab by December 21', { name: 'Finish lab', deadline: '2026-12-21' }],
+    ['Finish lab by January 2', { name: 'Finish lab', deadline: '2027-01-02' }],
+    ['Finish lab by February 30', { deadline: null }],
+    ['Study tomorrow for half an hour', { name: 'Study', deadline: '2026-11-29', estimatedMinutes: 30 }],
+    ['Buy milk, bread and eggs tomorrow', { name: 'Buy milk, bread and eggs', deadline: '2026-11-29' }],
+    ['Meeting 9am–10:15am', { name: 'Meeting', startDate: '2026-11-28T09:00', estimatedMinutes: 75 }],
     ['Send the email tomorrow at 3pm', { deadline: '2026-11-29T15:00' }],
     ['Submit lab report by Monday at 15:00', { name: 'Submit lab report', deadline: '2026-11-30T15:00', lifeDomain: 'study' }],
     ['Doctor appointment tomorrow at 3pm for 45 minutes', { name: 'Doctor appointment', startDate: '2026-11-29T15:00', deadline: null, estimatedMinutes: 45 }],
@@ -80,6 +90,25 @@ describe('extract route', () => {
       candidates: [{ content: { parts: [{ text: JSON.stringify({ tasks }) }] } }],
     }))
   }
+
+  it.each([
+    ['Lecture tomorrow at 10:00', 'Lecture', '10:00', null],
+    ['Meeting tomorrow from 14:00 to 15:30', 'Meeting', '14:00', 90],
+  ])('preserves the provider appointment for %s', async (text, name, clock, minutes) => {
+    const startDate = '2026-11-30T' + clock
+    respondFromGemini([{ name, startDate, estimatedMinutes: minutes, category: 'Study' }])
+    expect(await (await extract(text)).json()).toMatchObject({
+      offline: false, tasks: [{ name, start_date: startDate, deadline: null, estimated_minutes: minutes }],
+    })
+    expect(provider.recordAiCall).toHaveBeenCalledOnce()
+  })
+
+  it('flags disagreement on appointment timing', async () => {
+    respondFromGemini([{ name: 'Lecture', deadline: '2026-11-30T10:00', category: 'Study' }])
+    expect(await (await extract('Lecture tomorrow at 10:00')).json()).toMatchObject({
+      tasks: [{ reviewSchedule: true, start_date: '2026-11-30T10:00', deadline: null }],
+    })
+  })
 
   it('lets Gemini interpret a clarification while keeping the explicitly stated deadline', async () => {
     respondFromGemini([{ name: 'Reconcile invoices', category: 'Personal', demandType: 'cognitive', difficulty: 4 }])
@@ -201,6 +230,7 @@ describe('extract route', () => {
       { name: 'Review notes', category: 'Study', deadline: '2026-11-29T13:00', notes: 'Physics' },
     ])
     const response = await extract('Review notes today at 13:00\nReview notes tomorrow at 15:00')
+    expect(provider.recordAiCall).not.toHaveBeenCalled()
     expect(console.warn).toHaveBeenCalledWith('LoadLight Gemini extraction', {
       model: expect.any(String), reason: 'unmatched_tasks',
     })

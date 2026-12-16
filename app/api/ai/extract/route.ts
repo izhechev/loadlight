@@ -21,9 +21,11 @@ const SAFETY_SETTINGS = [
   { category: 'HARM_CATEGORY_DANGEROUS_CONTENT', threshold: 'BLOCK_MEDIUM_AND_ABOVE' },
 ]
 
-function knownDetails(model: ExtractedTask, local?: TaskDraft): TaskDraft {
+type ReviewedTask = TaskDraft & { reviewSchedule?: boolean }
+
+function knownDetails(model: ExtractedTask, local?: TaskDraft): ReviewedTask {
   const recurrence = local?.recurring !== undefined && local.recurring !== 'none' ? local : model
-  return {
+  const draft = {
     ...model,
     lifeDomain: model.lifeDomain ?? local?.lifeDomain ?? 'personal',
     deadline: local?.startDate ? local.deadline : local?.deadline ?? model.deadline ?? null,
@@ -34,6 +36,10 @@ function knownDetails(model: ExtractedTask, local?: TaskDraft): TaskDraft {
     recurringDays: recurrence.recurringDays ?? null,
     timesPerDay: recurrence.timesPerDay ?? 1,
   }
+  const conflict = (model.startDate && model.startDate.slice(0, 16) !== draft.startDate?.slice(0, 16)) ||
+    (model.deadline && model.deadline.slice(0, 16) !== draft.deadline?.slice(0, 16)) ||
+    (model.estimatedMinutes && model.estimatedMinutes !== draft.estimatedMinutes)
+  return conflict ? { ...draft, reviewSchedule: true } : draft
 }
 
 function taskNameKey(name: string) {
@@ -80,7 +86,19 @@ export async function POST(request: Request) {
   const localTasks = extractTaskDrafts(text, today, categories)
   if (!localTasks.length) return Response.json({ tasks: [] })
 
-  const offline = () => Response.json({ tasks: localTasks.map(taskPreview), offline: true })
+  const started = Date.now()
+  let reason = 'access_unavailable'
+  let attemptedModel: string | undefined
+  function report(outcome: 'local' | 'blocked' | 'accepted') {
+    console.info('LoadLight extraction outcome', {
+      outcome, model: attemptedModel, reason: outcome === 'local' ? reason : undefined,
+      latency_ms: Date.now() - started,
+    })
+  }
+  function offline() {
+    report('local')
+    return Response.json({ tasks: localTasks.map(taskPreview), offline: true })
+  }
   const access = await getGeminiAccess()
   if (!access) return offline()
 
@@ -94,9 +112,13 @@ export async function POST(request: Request) {
   const start = Date.now()
 
   for (const model of aiModels(access)) {
+    attemptedModel = model
     try {
       const res = model === GROQ_MODEL ? await fetchGroq(access.groqKey!, requestBody) : await fetchGemini(model, access.apiKey, requestBody)
-      if (!res.ok) continue
+      if (!res.ok) {
+        reason = 'provider_http_' + res.status
+        continue
+      }
 
       const data: GeminiResponse = await res.json()
       const candidate = data.candidates?.[0]
@@ -105,17 +127,20 @@ export async function POST(request: Request) {
         const category = data.blockedCategory ?? (hit('HARM_CATEGORY_DANGEROUS_CONTENT') ? 'self_harm' :
           hit('HARM_CATEGORY_SEXUALLY_EXPLICIT') ? 'sexual' :
           hit('HARM_CATEGORY_HATE_SPEECH') ? 'hate' : 'other')
+        report('blocked')
         return Response.json({ blocked: true, category })
       }
 
       const raw = geminiText(data)
       if (!raw) {
-        console.warn('LoadLight Gemini extraction', { model, reason: 'empty_output' })
+        reason = 'empty_output'
+        console.warn('LoadLight Gemini extraction', { model, reason })
         continue
       }
       const parsed = extractOutputSchema.safeParse(readGeminiJson(raw))
       if (!parsed.success) {
-        console.warn('LoadLight Gemini extraction', { model, reason: 'invalid_schema', issues: extractIssueCodes(parsed.error) })
+        reason = 'invalid_schema'
+        console.warn('LoadLight Gemini extraction', { model, reason, issues: extractIssueCodes(parsed.error) })
         continue
       }
 
@@ -123,12 +148,14 @@ export async function POST(request: Request) {
       const aligned = clarifying && tasks.length === 1
         ? [knownDetails(tasks[0], localTasks.length === 1 ? localTasks[0] : undefined)]
         : alignTasks(localTasks, tasks)
-      await recordAiCall(access, 'extraction', model, start, data.usageMetadata)
       if (!aligned) {
-        console.warn('LoadLight Gemini extraction', { model, reason: 'unmatched_tasks' })
+        reason = 'unmatched_tasks'
+        console.warn('LoadLight Gemini extraction', { model, reason })
         if (model !== GROQ_MODEL && access.groqKey) continue
         return offline()
       }
+      await recordAiCall(access, 'extraction', model, start, data.usageMetadata)
+      report('accepted')
       return Response.json({
         tasks: aligned.map(taskPreview),
         clarification,
@@ -137,7 +164,7 @@ export async function POST(request: Request) {
         source: modelProvider(model),
       })
     } catch (error) {
-      const reason = error instanceof SyntaxError ? 'invalid_json'
+      reason = error instanceof SyntaxError ? 'invalid_json'
         : error instanceof Error && error.name === 'TimeoutError' ? 'provider_timeout' : 'request_failed'
       console.warn('LoadLight Gemini extraction', { model, reason })
     }

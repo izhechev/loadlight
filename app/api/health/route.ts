@@ -1,29 +1,34 @@
 import { createClient } from '@/lib/supabase/server'
+import { version } from '@/package.json'
 
 export async function GET() {
-  const version = '0.1.0'
-  const timestamp = new Date().toISOString()
   const start = Date.now()
-
-  let dbStatus: 'connected' | 'degraded' | 'error' = 'connected'
+  let db: 'connected' | 'degraded' | 'error' = 'error'
+  let attempts = 0
 
   try {
     const supabase = await createClient()
-    const { error } = await supabase.from('profiles').select('id').limit(1)
-    if (error && error.code !== 'PGRST301') {
-      dbStatus = 'degraded'
+    while (attempts < 2) {
+      attempts++
+      const { error, status } = await supabase.from('profiles')
+        .select('id', { head: true }).limit(1).abortSignal(AbortSignal.timeout(3000))
+      if (!error) {
+        db = 'connected'
+        break
+      }
+      db = 'degraded'
+      console.warn('LoadLight database probe', { status, code: error.code, attempts })
+      if (status !== 0 && status < 500) break
     }
   } catch {
-    dbStatus = 'error'
+    db = 'error'
+    console.warn('LoadLight database probe failed', { attempts })
   }
 
-  const latency_ms = Date.now() - start
-
   return Response.json({
-    status: dbStatus === 'connected' ? 'ok' : 'degraded',
-    version,
-    db: dbStatus,
-    latency_ms,
-    timestamp,
-  })
+    status: db === 'connected' ? 'ok' : 'degraded',
+    version, db, attempts,
+    latency_ms: Date.now() - start,
+    timestamp: new Date(start).toISOString(),
+  }, { headers: { 'Cache-Control': 'no-store' } })
 }
