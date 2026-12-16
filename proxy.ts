@@ -49,7 +49,8 @@ export async function proxy(request: NextRequest) {
       return NextResponse.redirect(new URL('/login', request.url))
     }
 
-    if (isAuthOnly && user) {
+    const reauthenticate = pathname === '/login' && request.nextUrl.searchParams.get('reauth') === '1'
+    if (isAuthOnly && user && !reauthenticate) {
       return NextResponse.redirect(new URL('/dashboard', request.url))
     }
 

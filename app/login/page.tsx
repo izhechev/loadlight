@@ -1,6 +1,6 @@
 "use client"
 
-import { Suspense, useState } from "react"
+import { Suspense, useEffect, useState } from "react"
 import Image from "next/image"
 import Link from "next/link"
 import { createClient } from "@/lib/supabase/client"
@@ -20,10 +20,37 @@ function LoginForm() {
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [showPass, setShowPass] = useState(false)
-  const [loading, setLoading] = useState(false)
+  const [submitting, setSubmitting] = useState(false)
+  const [googlePending, setGooglePending] = useState(false)
+  const loading = submitting || googlePending
   const [error, setError] = useState<string | null>(params.get('error') === 'auth_callback_failed'
-    ? 'We could not finish verification. Try signing in, or use the latest link in the browser where you signed up.' : null)
+    ? 'Sign-in did not finish. Try again in this browser using Google or your latest verification link.' : null)
   const [verifyPending, setVerifyPending] = useState(false)
+
+  useEffect(() => {
+    function restore() {
+      setGooglePending(false)
+    }
+    window.addEventListener('pageshow', restore)
+    return () => window.removeEventListener('pageshow', restore)
+  }, [])
+
+  async function signInWithGoogle() {
+    if (loading) return
+    setGooglePending(true)
+    setError(null)
+    try {
+      const { error } = await createClient().auth.signInWithOAuth({
+        provider: 'google',
+        options: { redirectTo: location.origin + '/auth/callback' },
+      })
+      if (!error) return
+    } catch {
+      // Keep other sign-in options available when the provider cannot start.
+    }
+    setGooglePending(false)
+    setError('Google sign-in could not start. Try again or use another option.')
+  }
 
   function switchTab(next: 'signin' | 'signup') {
     setTab(next)
@@ -33,7 +60,8 @@ function LoginForm() {
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
-    setLoading(true)
+    if (loading) return
+    setSubmitting(true)
     setError(null)
 
     if (!process.env.NEXT_PUBLIC_SUPABASE_URL) {
@@ -70,7 +98,7 @@ function LoginForm() {
     } catch {
       setError('Could not connect. Check your connection and try again.')
     } finally {
-      setLoading(false)
+      setSubmitting(false)
     }
   }
 
@@ -110,6 +138,17 @@ function LoginForm() {
                 </button>
               </div>
 
+              {process.env.NEXT_PUBLIC_SUPABASE_URL && (
+                <div className={styles.google}>
+                  <button type="button" onClick={signInWithGoogle} disabled={loading} aria-busy={googlePending}>
+                    <Image src="/google-sign-in.svg" alt="Sign in with Google" width={180} height={40} unoptimized />
+                  </button>
+                  <Link href="/privacy" className="underline">How we use your Google profile</Link>
+                  <span role="status">{googlePending ? 'Opening Google…' : 'or use email'}</span>
+                </div>
+              )}
+              {error && <p role="alert" className={styles.error}>{error}</p>}
+
               <form onSubmit={handleSubmit} className={styles.form}>
                 <label htmlFor="email">Email</label>
                 <input
@@ -143,10 +182,9 @@ function LoginForm() {
                 </div>
                 {tab === 'signup' && <p id="password-hint" className={styles.hint}>Use at least 6 characters.</p>}
 
-                {error && <p role="alert" className={styles.error}>{error}</p>}
 
                 <button type="submit" disabled={loading} className={styles.primary}>
-                  {loading
+                  {submitting
                     ? tab === 'signup' ? 'Creating account…' : 'Signing in…'
                     : tab === 'signup' ? 'Create account' : 'Sign in'}
                 </button>

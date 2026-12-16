@@ -227,6 +227,12 @@ export default function SettingsPage() {
           </div>
         </div>
 
+        {process.env.NEXT_PUBLIC_SUPABASE_URL && (
+          <a className="inline-block font-bold text-sky-900 underline" href="/login?reauth=1">
+            Sign in again with Google or email
+          </a>
+        )}
+
         <PlanningSettings />
 
         {/* Balance mode selector */}

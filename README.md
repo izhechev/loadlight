@@ -45,3 +45,7 @@ npm run build
 ```
 
 See [Operations and management](docs/operations-and-management.md) for deployment and monitoring.
+
+## Google sign-in
+
+Enable Google in Supabase Authentication and use a Google OAuth web client dedicated to sign-in. Add your app origin in Google Auth Platform and copy the exact Supabase provider callback into the authorized redirect URIs. Store the client secret only in Supabase. Allow the app’s `/auth/callback` URL in Supabase and set the production Site URL. Keep nonce checks enabled and require an email. The separate Calendar import uses its own client setting. [Google provider setup](https://supabase.com/docs/guides/auth/social-login/auth-google)
