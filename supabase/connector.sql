@@ -65,6 +65,16 @@ begin
       where user_id=uid and id=(args->>'id')::uuid and status='active'
       and recurring='none' and recurring_days is null and recurring_hours is null returning id into task_id;
     if task_id is null then return '{"error":"No active one-time task found. Complete recurring tasks in LoadLight."}'; end if;
+  elsif op='delete_task' then
+    update public.tasks set status='archived'
+      where user_id=uid and id=(args->>'id')::uuid and status='active'
+      returning id into task_id;
+    if task_id is null then
+      select id into task_id from public.tasks
+        where user_id=uid and id=(args->>'id')::uuid and status='archived';
+    end if;
+    if task_id is null then return '{"error":"No active task found."}'; end if;
+    return jsonb_build_object('id',task_id,'status','archived');
   else
     raise exception 'Unknown operation';
   end if;

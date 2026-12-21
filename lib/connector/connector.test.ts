@@ -33,8 +33,14 @@ it('allows tool discovery without task data', async () => {
     'list_tasks',
     'add_task',
     'complete_task',
+    'delete_task',
   ])
   expect(result.tools[0].annotations.readOnlyHint).toBe(true)
+  expect(result.tools[3].annotations).toMatchObject({
+    readOnlyHint: false,
+    destructiveHint: true,
+    idempotentHint: true,
+  })
 })
 it('challenges unauthenticated calls and refuses untrusted origins', async () => {
   const request = req(call('list_tasks', {}))
@@ -62,6 +68,23 @@ it('validates writes and passes only task data to the RPC', async () => {
       .json()
       .then((x) => x.result.isError),
   ).resolves.toBe(true)
+})
+it('archives one task by ID through the authenticated delete tool', async () => {
+  const id = crypto.randomUUID()
+  const args = { id }
+  vi.mocked(rpc).mockClear()
+  expect((await POST(req(call('delete_task', args)))).status).toBe(401)
+  const invalid = await POST(req(call('delete_task', { id: 'all' }), true))
+  expect((await invalid.json()).result.isError).toBe(true)
+  expect(rpc).not.toHaveBeenCalled()
+
+  vi.mocked(rpc).mockResolvedValueOnce({ id, status: 'archived' })
+  const response = await POST(req(call('delete_task', args), true))
+  expect((await response.json()).result.structuredContent).toEqual({
+    id,
+    status: 'archived',
+  })
+  expect(rpc).toHaveBeenCalledExactlyOnceWith('delete_task', 'test', args)
 })
 it('rejects foreign redirects and resources', async () => {
   expect(

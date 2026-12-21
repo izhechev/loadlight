@@ -22,6 +22,11 @@ export const tools = {
       'Mark a one-time task done only when requested. Obtain its exact ID from list_tasks. Ask if ambiguous.',
     schema: z.strictObject({ id: z.uuid() }),
   },
+  delete_task: {
+    description:
+      'Remove one active LoadLight task, including a recurring task, only when requested. Use its exact ID from list_tasks and ask if ambiguous. This archives the task and stops future repeats. It can be restored from Removed tasks in LoadLight.',
+    schema: z.strictObject({ id: z.uuid() }),
+  },
 }
 export type Op = keyof typeof tools
 export const bearer = (r: Request) =>

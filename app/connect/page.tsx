@@ -72,8 +72,8 @@ export default async function Connect({
               <>
                 <p>
                   Allow ChatGPT and your dot to read active task names, dates,
-                  estimates, priorities and repeat settings, add tasks and
-                  complete one-time tasks for 30 days?
+                  estimates, priorities and repeat settings, add tasks,
+                  complete one-time tasks, and remove active tasks for 30 days?
                 </p>
                 <p>
                   Only approve if you started this connection in ChatGPT. You
