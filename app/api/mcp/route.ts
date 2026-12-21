@@ -8,10 +8,12 @@ export async function POST(req: Request) {
   if (origin && origin !== issuer && origin !== 'https://chatgpt.com')
     return json({ error: 'Forbidden' }, 403)
   const token = bearer(req)
+  // Challenge during the initial handshake so clients can start OAuth before the first tool call.
+  if (!token) return unauthorized()
   const body = await req.json().catch(() => null)
   if (!body || Array.isArray(body))
     return json({ error: 'Invalid request' }, 400)
-  if (body.method === 'tools/call' && !token) return unauthorized()
+  let expired = false
   const server = new McpServer({ name: 'LoadLight', version: '1.0.0' })
   for (const name of Object.keys(tools) as Op[]) {
     const { description, schema } = tools[name]
@@ -29,17 +31,14 @@ export async function POST(req: Request) {
         _meta: { securitySchemes: [{ type: 'oauth2', scopes: ['tasks'] }] },
       },
       async (args: unknown) => {
-        const result = await execute(name, token!, args)
-        if (!result)
+        const result = await execute(name, token, args)
+        if (!result) {
+          expired = true
           return {
             isError: true,
             content: [{ type: 'text' as const, text: 'Reconnect LoadLight.' }],
-            _meta: {
-              'mcp/www_authenticate': [
-                unauthorized().headers.get('WWW-Authenticate'),
-              ],
-            },
           }
+        }
         return {
           isError: !!result.error,
           content: [{ type: 'text' as const, text: JSON.stringify(result) }],
@@ -54,6 +53,7 @@ export async function POST(req: Request) {
   })
   await server.connect(transport)
   const response = await transport.handleRequest(req, { parsedBody: body })
+  if (expired) return unauthorized()
   response.headers.set('Cache-Control', 'no-store')
   return response
 }

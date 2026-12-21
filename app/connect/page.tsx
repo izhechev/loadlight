@@ -1,3 +1,4 @@
+import { cookies } from 'next/headers'
 import { redirect } from 'next/navigation'
 import { createClient } from '@/lib/supabase/server'
 import { authParams, callback, issuer } from '@/lib/connector/oauth'
@@ -15,6 +16,19 @@ export default async function Connect({
   } = await db.auth.getUser()
   const owner = user?.id
   const request = parsed.success ? parsed.data : null
+  async function signIn() {
+    'use server'
+    if (!request) redirect('/connect?failed=1')
+    const jar = await cookies()
+    jar.set('ll-connect', new URLSearchParams(request).toString(), {
+      httpOnly: true,
+      secure: true,
+      sameSite: 'lax',
+      path: '/',
+      maxAge: 600,
+    })
+    redirect('/login?reauth=1&connector=1')
+  }
   async function decide(form: FormData) {
     'use server'
     const client = await createClient()
@@ -53,18 +67,26 @@ export default async function Connect({
           <p role="alert">Connection failed. Restart from ChatGPT.</p>
         )}
         {params.removed && <p>All ChatGPT connections have been revoked.</p>}
-        {!user || user.is_anonymous ? (
-          <p>
-            <a
-              className="underline"
-              href="/login?reauth=1"
-              target="_blank"
-              rel="noreferrer"
-            >
-              Sign in to LoadLight in a new tab
-            </a>
-            , then return here and reload this page.
+        {!request && params.client_id && (
+          <p role="alert">
+            Invalid connection request. Restart the connection from ChatGPT.
           </p>
+        )}
+        {!user || user.is_anonymous ? (
+          request ? (
+            <form action={signIn} className="space-y-4">
+              <p>
+                Sign in to review ChatGPT’s request. You can then allow or
+                cancel access.
+              </p>
+              <button type="submit">Sign in to LoadLight</button>
+            </form>
+          ) : (
+            <p>
+              Start the connection from the LoadLight plugin in ChatGPT. Opening
+              this page alone cannot grant access.
+            </p>
+          )
         ) : (
           <form action={decide} className="space-y-4">
             <p>Signed in as {user.email}</p>
@@ -72,14 +94,18 @@ export default async function Connect({
               <>
                 <p>
                   Allow ChatGPT and your dot to read active task names, dates,
-                  estimates, priorities and repeat settings, add tasks,
-                  complete one-time tasks, and remove active tasks for 30 days?
+                  estimates, priorities and repeat settings, add tasks, complete
+                  one-time tasks, and remove active tasks for 30 days?
                 </p>
                 <p>
                   Only approve if you started this connection in ChatGPT. You
                   can revoke access at loadlight.vercel.app/connect.
                 </p>
-                <button name="decision" value="allow">
+                <button
+                  className="px-4 py-2 font-bold"
+                  name="decision"
+                  value="allow"
+                >
                   Allow access
                 </button>{' '}
                 <button name="decision" value="deny">

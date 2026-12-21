@@ -45,3 +45,10 @@ it('returns to login after an expired code', async () => {
   expect(response.headers.get('location')).toBe(origin + '/login?error=auth_callback_failed')
   expect(auth.getUser).not.toHaveBeenCalled()
 })
+
+it('resumes a pending consent request after login',async()=>{
+  profile.mockResolvedValue({data:{onboarding_complete:true}})
+  const req=request('code=example')
+  req.cookies.set('ll-connect','pending')
+  expect((await GET(req)).headers.get('location')).toBe(origin+'/auth/resume')
+})

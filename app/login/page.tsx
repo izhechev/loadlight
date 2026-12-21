@@ -88,6 +88,10 @@ function LoginForm() {
         return
       }
       disableGuestMode()
+      if (params.get('connector') === '1') {
+        window.location.assign('/auth/resume')
+        return
+      }
       const { data: profile, error: profileError } = await supabase.from('profiles')
         .select('onboarding_complete').eq('id', data.session.user.id).maybeSingle()
       if (profileError) {
@@ -190,12 +194,12 @@ function LoginForm() {
                 </button>
               </form>
 
-              <div className={styles.guest}>
+              {params.get('connector') !== '1' && <div className={styles.guest}>
                 <button type="button" disabled={loading} onClick={() => { enableGuestMode(); router.push('/dashboard') }}>
                   Try without an account
                 </button>
                 <p>Guest tasks are saved on this device.</p>
-              </div>
+              </div>}
             </>
           )}
         </div>

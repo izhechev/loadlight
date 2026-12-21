@@ -19,7 +19,7 @@ export async function GET(request: NextRequest) {
           .eq('id', user.id)
           .maybeSingle()
 
-        const destination = profile?.onboarding_complete ? '/dashboard' : '/onboarding'
+        const destination = request.cookies.get('ll-connect')?.value ? '/auth/resume' : profile?.onboarding_complete ? '/dashboard' : '/onboarding'
         const response = NextResponse.redirect(`${origin}${destination}`)
         response.cookies.set('ll-guest', '', { path: '/', maxAge: 0 })
         return response

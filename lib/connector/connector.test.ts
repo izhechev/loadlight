@@ -24,9 +24,9 @@ const call = (name: string, args: unknown) => ({
   method: 'tools/call',
   params: { name, arguments: args },
 })
-it('allows tool discovery without task data', async () => {
+it('allows authenticated tool discovery without task data', async () => {
   const response = await POST(
-    req({ jsonrpc: '2.0', id: 1, method: 'tools/list' }),
+    req({ jsonrpc: '2.0', id: 1, method: 'tools/list' }, true),
   )
   const { result } = await response.json()
   expect(result.tools.map((t: { name: string }) => t.name)).toEqual([
@@ -99,4 +99,38 @@ it('rejects foreign redirects and resources', async () => {
   expect(
     (await token(new Request(resource, { method: 'POST', body: p }))).status,
   ).toBe(400)
+})
+
+it.each(['initialize', 'tools/list'])(
+  'starts OAuth on anonymous %s',
+  async (method) => {
+    const response = await POST(req({ jsonrpc: '2.0', id: 1, method }))
+    expect(response.status).toBe(401)
+    expect(response.headers.get('www-authenticate')).toContain(
+      '.well-known/oauth-protected-resource/api/mcp',
+    )
+  },
+)
+it('challenges expired credentials without retrying the tool', async () => {
+  vi.mocked(rpc).mockResolvedValueOnce(null)
+  expect((await POST(req(call('list_tasks', {}), true))).status).toBe(401)
+})
+
+it('runs add, list, complete and list again through the MCP transport', async () => {
+  const id = crypto.randomUUID()
+  const task = { name: 'Temporary connector check', estimated_minutes: 5 }
+  const run = async (name: string, args: unknown) => {
+    const response = await POST(req(call(name, args), true))
+    expect(response.status).toBe(200)
+    return (await response.json()).result.structuredContent
+  }
+  vi.mocked(rpc)
+    .mockResolvedValueOnce({ id, status: 'active' })
+    .mockResolvedValueOnce({ tasks: [{ id, ...task }] })
+    .mockResolvedValueOnce({ id, status: 'completed' })
+    .mockResolvedValueOnce({ tasks: [] })
+  expect((await run('add_task', task)).id).toBe(id)
+  expect((await run('list_tasks', {})).tasks[0].id).toBe(id)
+  expect((await run('complete_task', { id })).status).toBe('completed')
+  expect((await run('list_tasks', {})).tasks).toEqual([])
 })
