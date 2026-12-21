@@ -233,6 +233,15 @@ export default function SettingsPage() {
           </a>
         )}
 
+        <details className="skeu-card px-5 text-sm text-sky-950 [@media(display-mode:standalone)]:hidden">
+          <summary className="cursor-pointer py-4 font-bold">Add LoadLight to your iPhone Home Screen</summary>
+          <ol className="list-decimal space-y-2 pl-5 pb-4">
+            <li>Open LoadLight in Safari and tap <strong>Share</strong> in the toolbar or page menu.</li>
+            <li>Choose <strong>Add to Home Screen</strong>.</li>
+            <li>Turn on <strong>Open as Web App</strong> if shown, then tap <strong>Add</strong>.</li>
+          </ol>
+        </details>
+
         <PlanningSettings />
 
         {/* Balance mode selector */}
