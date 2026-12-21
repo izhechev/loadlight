@@ -1,0 +1,19 @@
+# LoadLight for ChatGPT and Dot
+
+Connect your cloud tasks to chat. Guest lists stay in the browser.
+
+1. Sign in at https://loadlight.vercel.app first.
+2. In ChatGPT's custom app or plugin builder, add an MCP server named LoadLight at `https://loadlight.vercel.app/api/mcp`. Select OAuth with dynamic client registration. If manually configuring a public client use `loadlight-chatgpt` with no secret. Only the exact ChatGPT stable callback is supported.
+3. Review the LoadLight account, select Allow access and enable the connector in chat. Your plan and workspace must support custom connectors and writes.
+
+Try “List my LoadLight tasks”, “Add 30 minutes of reading due tomorrow at 17:00 Vienna time” and “Complete the reading task I just added”. If several tasks match, identify the right one before confirming. Repeating tasks must be completed in LoadLight to preserve their next occurrence.
+
+Access lasts up to 30 days. Revoke all grants at https://loadlight.vercel.app/connect. Disconnecting cannot erase data already shared in chat.
+
+## Server
+
+Apply `supabase/connector.sql` once in the same project as `supabase/MIGRATIONS.sql`. The app uses the existing Supabase URL and publishable key. No service role key is required. OAuth has a single fixed ChatGPT client and callback, PKCE S256, one-use codes, rotating refresh tokens, and a single tasks permission. Only hashed credentials are stored in the private schema.
+
+The REST alternative uses the same connector bearer token. Do not copy tokens into chat. At `/api/v1/tasks` use GET with optional offset (100 active tasks per page), POST with JSON `{"name":"Read","estimated_minutes":30,"deadline":"2027-01-15T17:00:00+01:00"}` (only name required), or PATCH with `{"id":"<task UUID>"}` to complete. Creation is not idempotent.
+
+[ChatGPT setup](https://developers.openai.com/plugins/deploy/connect-chatgpt) · [OAuth contract](https://developers.openai.com/plugins/build/auth)

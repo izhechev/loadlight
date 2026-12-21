@@ -1,0 +1,62 @@
+import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
+import { WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js'
+import { tools, bearer, execute, type Op } from '@/lib/connector/tasks'
+import { issuer, json, unauthorized } from '@/lib/connector/oauth'
+
+export async function POST(req: Request) {
+  const origin = req.headers.get('origin')
+  if (origin && origin !== issuer && origin !== 'https://chatgpt.com')
+    return json({ error: 'Forbidden' }, 403)
+  const token = bearer(req)
+  const body = await req.json().catch(() => null)
+  if (!body || Array.isArray(body))
+    return json({ error: 'Invalid request' }, 400)
+  if (body.method === 'tools/call' && !token) return unauthorized()
+  const server = new McpServer({ name: 'LoadLight', version: '1.0.0' })
+  for (const name of Object.keys(tools) as Op[]) {
+    const { description, schema } = tools[name]
+    server.registerTool(
+      name,
+      {
+        description,
+        inputSchema: schema.shape,
+        annotations: {
+          readOnlyHint: name === 'list_tasks',
+          destructiveHint: name === 'complete_task',
+          openWorldHint: false,
+          idempotentHint: name !== 'add_task',
+        },
+        _meta: { securitySchemes: [{ type: 'oauth2', scopes: ['tasks'] }] },
+      },
+      async (args: unknown) => {
+        const result = await execute(name, token!, args)
+        if (!result)
+          return {
+            isError: true,
+            content: [{ type: 'text' as const, text: 'Reconnect LoadLight.' }],
+            _meta: {
+              'mcp/www_authenticate': [
+                unauthorized().headers.get('WWW-Authenticate'),
+              ],
+            },
+          }
+        return {
+          isError: !!result.error,
+          content: [{ type: 'text' as const, text: JSON.stringify(result) }],
+          structuredContent: result,
+        }
+      },
+    )
+  }
+  const transport = new WebStandardStreamableHTTPServerTransport({
+    sessionIdGenerator: undefined,
+    enableJsonResponse: true,
+  })
+  await server.connect(transport)
+  const response = await transport.handleRequest(req, { parsedBody: body })
+  response.headers.set('Cache-Control', 'no-store')
+  return response
+}
+export function GET() {
+  return new Response(null, { status: 405, headers: { Allow: 'POST' } })
+}
