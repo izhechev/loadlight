@@ -23,7 +23,7 @@ export async function POST(req: Request) {
         description,
         inputSchema: schema.shape,
         annotations: {
-          readOnlyHint: name === 'list_tasks',
+          readOnlyHint: name === 'list_tasks' || name === 'preview_todoist_import',
           destructiveHint: name === 'complete_task' || name === 'delete_task',
           openWorldHint: false,
           idempotentHint: name !== 'add_task',

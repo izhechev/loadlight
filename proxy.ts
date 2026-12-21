@@ -64,6 +64,6 @@ export async function proxy(request: NextRequest) {
 export const config = {
   matcher: [
     // Exclude static assets, API routes, and auth callback (needs to run before session exists)
-    '/((?!_next/static|_next/image|favicon.ico|manifest.webmanifest|icons/|walkthroughs/|api/|auth/).*)',
+    '/((?!_next/static|_next/image|favicon.ico|manifest.webmanifest|push-sw.js|icons/|walkthroughs/|api/|auth/).*)',
   ],
 }

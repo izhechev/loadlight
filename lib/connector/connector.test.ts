@@ -34,7 +34,10 @@ it('allows authenticated tool discovery without task data', async () => {
     'add_task',
     'complete_task',
     'delete_task',
+    'preview_todoist_import',
+    'import_todoist_tasks',
   ])
+  expect(result.tools[4].annotations.readOnlyHint).toBe(true)
   expect(result.tools[0].annotations.readOnlyHint).toBe(true)
   expect(result.tools[3].annotations).toMatchObject({
     readOnlyHint: false,
@@ -133,4 +136,52 @@ it('runs add, list, complete and list again through the MCP transport', async ()
   expect((await run('list_tasks', {})).tasks[0].id).toBe(id)
   expect((await run('complete_task', { id })).status).toBe('completed')
   expect((await run('list_tasks', {})).tasks).toEqual([])
+})
+
+it('previews Todoist tasks without inventing deadlines or executing imports', async () => {
+  const tasks = [
+    {
+      todoist_id: 'A1',
+      name: 'Morning walk',
+      start_date: '2027-01-03T08:30',
+      description: 'Park',
+      labels: ['outside'],
+      priority: 2,
+      project: 'Life',
+      section: 'Fitness',
+      parent_id: 'Z9',
+      recurring: 'weekly',
+      repeat_rule: 'every Sunday',
+    },
+  ]
+  vi.mocked(rpc)
+    .mockClear()
+    .mockResolvedValueOnce({ results: [{ status: 'ready' }] })
+  const response = await POST(
+    req(call('preview_todoist_import', { tasks }), true),
+  )
+  expect(
+    (await response.json()).result.structuredContent.results[0].status,
+  ).toBe('ready')
+  expect(rpc).toHaveBeenCalledExactlyOnceWith(
+    'preview_todoist_import',
+    'test',
+    { tasks },
+  )
+})
+it('refuses imports without source IDs and oversized batches', async () => {
+  vi.mocked(rpc).mockClear()
+  for (const tasks of [
+    [{ name: 'missing' }],
+    Array(51).fill({ name: 'x', todoist_id: '1' }),
+  ]) {
+    expect(
+      (
+        await (
+          await POST(req(call('import_todoist_tasks', { tasks }), true))
+        ).json()
+      ).result.isError,
+    ).toBe(true)
+  }
+  expect(rpc).not.toHaveBeenCalled()
 })

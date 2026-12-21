@@ -1,4 +1,7 @@
 begin;
+alter table public.tasks add column if not exists todoist_id text,
+ add column if not exists import_details jsonb not null default '{}';
+create unique index if not exists tasks_todoist_source on public.tasks(user_id,todoist_id);
 create schema if not exists loadlight_private;
 create table if not exists loadlight_private.connector_grants (
   owner_id uuid not null references auth.users(id) on delete cascade,
@@ -20,6 +23,12 @@ declare
   r text := gen_random_uuid()::text || gen_random_uuid()::text;
   result jsonb;
   task_id uuid;
+  batch jsonb;
+  item jsonb;
+  cadence text;
+  source_id text;
+  outcome text;
+  seen text[] := '{}';
 begin
   if op in ('authorize','disconnect') then
     uid := auth.uid();
@@ -49,17 +58,55 @@ begin
   if uid is null then return null; end if;
   if op='list_tasks' then
     select coalesce(jsonb_agg(t),'[]') into result from (
-      select id,name,deadline,start_date,estimated_minutes,priority,recurring
-      from public.tasks where user_id=uid and status='active'
-      order by deadline nulls last,id limit 100 offset greatest(0,(args->>'offset')::int)
+      select a.id,a.name,a.deadline,a.start_date,a.estimated_minutes,a.priority,a.recurring,a.recurring_days,
+        a.notes as description,a.todoist_id,a.import_details,p.id as parent_task_id
+      from public.tasks a left join public.tasks p on p.user_id=uid and p.todoist_id=a.import_details->>'parent_id'
+      where a.user_id=uid and a.status='active'
+      order by a.deadline nulls last,a.id limit 100 offset greatest(0,(args->>'offset')::int)
     ) t;
     return jsonb_build_object('tasks',result);
-  elsif op='add_task' then
-    if coalesce(length(trim(args->>'name')),0) not between 1 and 200
-      or (args->>'estimated_minutes')::int not between 1 and 10080 then raise exception 'Invalid task'; end if;
-    insert into public.tasks(user_id,name,deadline,estimated_minutes)
-      values(uid,trim(args->>'name'),(args->>'deadline')::timestamptz,(args->>'estimated_minutes')::int)
-      returning id into task_id;
+  elsif op in ('add_task','preview_todoist_import','import_todoist_tasks') then
+    batch := case when op='add_task' then jsonb_build_array(args) else args->'tasks' end;
+    if jsonb_array_length(batch) not between 1 and 50 then raise exception 'Invalid batch'; end if;
+    result := '[]';
+    for item in select value from jsonb_array_elements(batch) loop
+      source_id := item->>'todoist_id';
+      cadence := coalesce(item->>'recurring','none');
+      if coalesce(length(trim(item->>'name')),0) not between 1 and 500
+        or (item->>'estimated_minutes')::int not between 1 and 10080
+        or (op<>'add_task' and source_id is null)
+        or source_id !~ '^[A-Za-z0-9_-]{1,100}$'
+        or (item->>'recurring_days')::int not between 1 and 3650
+        or length(item::text)>100000 then raise exception 'Invalid task'; end if;
+      task_id := null;
+      select id into task_id from public.tasks where user_id=uid and todoist_id=source_id;
+      if task_id is not null or source_id=any(seen) then
+        outcome := 'duplicate';
+      elsif (cadence='none' and (item ? 'repeat_rule' or item ? 'recurring_days'))
+        or (cadence<>'none' and coalesce(item->>'start_date',item->>'deadline') is null) then
+        outcome := 'unsupported_repeat';
+      elsif op='preview_todoist_import' then
+        outcome := 'ready';
+      else
+        insert into public.tasks(user_id,name,start_date,deadline,estimated_minutes,priority,notes,recurring,recurring_days,todoist_id,import_details)
+        values(uid,trim(item->>'name'),
+          replace(left(item->>'start_date',16),'T',' ')::timestamp at time zone 'UTC',
+          case when length(item->>'deadline')=10 then (item->>'deadline')::date + time '23:59:59.999'
+            else replace(left(item->>'deadline',16),'T',' ')::timestamp end at time zone 'UTC',
+          (item->>'estimated_minutes')::int,coalesce((item->>'priority')::int,3),coalesce(item->>'description',''),
+          cadence,(item->>'recurring_days')::int,source_id,
+          (item - array['name','deadline','start_date','estimated_minutes','priority','description','recurring','recurring_days','todoist_id']) || '{"connector":true}'::jsonb)
+        on conflict(user_id,todoist_id) do nothing returning id into task_id;
+        outcome := case when found then 'active' else 'duplicate' end;
+      end if;
+      if op='add_task' then
+        if outcome='unsupported_repeat' then return '{"error":"Provide a supported repeat cadence and a schedule or deadline."}'; end if;
+        return jsonb_build_object('id',task_id,'status',outcome);
+      end if;
+      if outcome<>'unsupported_repeat' then seen:=array_append(seen,source_id); end if;
+      result := result || jsonb_build_object('todoist_id',source_id,'status',outcome,'id',task_id);
+    end loop;
+    return jsonb_build_object('results',result);
   elsif op='complete_task' then
     update public.tasks set status='completed',completed_at=now()
       where user_id=uid and id=(args->>'id')::uuid and status='active'
@@ -82,4 +129,26 @@ begin
 end $$;
 revoke all on function public.ll_connector(text,text,jsonb) from public;
 grant execute on function public.ll_connector(text,text,jsonb) to anon,authenticated;
+-- Advance a connector repeat without turning a scheduled date into a deadline.
+create or replace function public.ll_repeat(task_id uuid, next_date timestamptz)
+returns void language plpgsql security invoker set search_path='' as $$
+declare original public.tasks; delta interval;
+begin
+ update public.tasks set status='completed',completed_at=now()
+ where id=task_id and user_id=auth.uid() and status='active' and recurring<>'none'
+ and import_details->>'connector'='true' returning * into original;
+ if not found then return; end if;
+ delta:=next_date-coalesce(original.deadline,original.start_date);
+ if delta is null or delta<=interval '0' then raise exception 'Invalid repeat date'; end if;
+ insert into public.tasks(user_id,name,category,life_domain,demand_type,difficulty,priority,
+   start_date,deadline,estimated_minutes,notes,recurring,recurring_hours,recurring_days,steps,import_details)
+ values(original.user_id,original.name,original.category,original.life_domain,original.demand_type,
+   original.difficulty,original.priority,original.start_date+delta,original.deadline+delta,
+   original.estimated_minutes,original.notes,original.recurring,original.recurring_hours,original.recurring_days,
+   coalesce((select jsonb_agg(step || '{"done":false}'::jsonb order by position)
+     from jsonb_array_elements(original.steps) with ordinality s(step,position)), '[]'::jsonb),
+   original.import_details);
+end $$;
+revoke all on function public.ll_repeat from public,anon;
+grant execute on function public.ll_repeat to authenticated;
 commit;

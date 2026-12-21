@@ -17,3 +17,11 @@ Apply `supabase/connector.sql` in the same project as `supabase/MIGRATIONS.sql`.
 The REST alternative uses the same connector bearer token. Do not copy tokens into chat. At `/api/v1/tasks` use GET with optional offset (100 active tasks per page), POST with JSON `{"name":"Read","estimated_minutes":30,"deadline":"2027-01-15T17:00:00+01:00"}` (only name required), or PATCH with `{"id":"<task UUID>"}` to complete. Creation is not idempotent.
 
 [ChatGPT setup](https://developers.openai.com/plugins/deploy/connect-chatgpt) · [OAuth contract](https://developers.openai.com/plugins/build/auth)
+
+## Todoist transfers
+
+Refresh the custom server in ChatGPT after deployment. Use `preview_todoist_import` before `import_todoist_tasks`. Both accept a `tasks` array with 1–50 entries. Each entry requires a name and a stable string `todoist_id`. Check the status of each result. Import skips duplicate IDs for the same account, including completed and archived tasks. No tool writes to Todoist.
+
+Map the Todoist due date to `start_date` and only an explicit deadline to `deadline`. Convert timed values to the intended local clock before sending them. Send dates without times as YYYY-MM-DD. Map API priorities to 5 minus the Todoist numeric value. Description becomes notes. Labels, project and section names and IDs, parent ID and repeat text stay in `import_details`. These fields are connector metadata. Parent links resolve by source ID even when parents arrive later.
+
+Preserve the original repeat text in `repeat_rule`. Set `recurring` only for an exact daily, weekly, monthly or yearly pattern. If a rule cannot be mapped, send its text without a cadence so preview and import return `unsupported_repeat`. Review the mapping before approving any writes.

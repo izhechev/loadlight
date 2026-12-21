@@ -4,6 +4,7 @@ import { useState, useEffect, useCallback, useRef } from "react"
 import { Lock, ChevronRight, RefreshCw, BarChart3, Info, Download, Upload, CheckCircle, KeyRound } from "@/lib/icons"
 import { ClassicIcon, type IconName } from "@/lib/classic-icons"
 import { AppLayout } from "@/components/app-layout"
+import { IPhoneReminders } from "@/components/iphone-reminders"
 import { PlanningSettings } from "@/components/planning-settings"
 import { useOverwhelmedStore } from "@/lib/store/overwhelmedStore"
 import { getTasks, updateTask, type Task } from "@/lib/data/tasks"
@@ -242,6 +243,7 @@ export default function SettingsPage() {
           </ol>
         </details>
 
+        <IPhoneReminders />
         <PlanningSettings />
 
         {/* Balance mode selector */}
@@ -362,9 +364,9 @@ export default function SettingsPage() {
         </div>
 
         {/* Task reminders (browser notifications) */}
-        <div className="skeu-card p-5 flex items-center justify-between gap-4">
+        <div className="skeu-card p-5 flex items-center justify-between gap-4 [@media(display-mode:standalone)_and_(pointer:coarse)]:hidden">
           <div>
-            <p className="font-black text-sm" style={{ color: '#1a1a1a' }}>Task reminders</p>
+            <p className="font-black text-sm" style={{ color: '#1a1a1a' }}>Open-tab reminders</p>
             <p className="text-xs font-bold" style={{ color: '#5a7a9a' }}>
               Browser notification when a task with a fixed time is due. Works while a LoadLight tab is open.
             </p>

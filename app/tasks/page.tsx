@@ -34,6 +34,7 @@ interface Task {
   createdAt?: string | number
   recurring?: 'none' | 'daily' | 'weekly' | 'monthly' | 'yearly'
   recurring_hours?: number | null
+  connectorTask?: boolean
   recurring_days?: number | null
   snoozedUntil?: number
   startDate?: string | null
@@ -278,8 +279,8 @@ export default function TasksPage() {
     if (!task) return
     try {
       if (!task.done && isRecurring(task)) {
-        const next = nextRecurrenceDeadline(effectiveDeadline(task), { recurring: task.recurring, recurringDays: task.recurring_days, recurringHours: task.recurring_hours }, Date.now())
-        if (next) await completeRecurringTask(id, next)
+        const next = nextRecurrenceDeadline(effectiveDeadline(task) ?? task.start_date, { recurring: task.recurring, recurringDays: task.recurring_days, recurringHours: task.recurring_hours }, Date.now())
+        if (next) await completeRecurringTask(id, next, task.connectorTask)
       } else {
         await updateTask(id, {
           done: !task.done, status: task.done ? 'active' : 'completed',

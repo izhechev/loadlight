@@ -43,6 +43,7 @@ export interface TaskStep {
 }
 
 export interface Task {
+  connectorTask?: boolean
   steps?: TaskStep[]
   id: string
   userId?: string
@@ -189,8 +190,8 @@ function notifyTasksChanged(): void {
 }
 
 /** Give a recurring task a concrete deadline (today, date-only) if it has none. */
-function withBackfilledDeadline<T extends Pick<Task, 'deadline' | 'startDate' | 'recurring' | 'recurringDays' | 'status'>>(task: T): T {
-  if (task.status === 'active') {
+function withBackfilledDeadline<T extends Pick<Task, 'connectorTask' | 'deadline' | 'startDate' | 'recurring' | 'recurringDays' | 'status'>>(task: T): T {
+  if (task.status === 'active' && !task.connectorTask) {
     const filled = ensureRecurringDeadline(task.deadline, task, Date.now(), task.startDate)
     if (filled !== (task.deadline ?? null)) return { ...task, deadline: filled }
   }
@@ -393,7 +394,7 @@ export async function applyTaskSchedule(changes: TaskScheduleChange[], snapshot:
   notifyTasksChanged()
 }
 
-export async function completeRecurringTask(id: string, nextDeadline: string): Promise<void> {
+export async function completeRecurringTask(id: string, nextDeadline: string, connectorTask = false): Promise<void> {
   if (isLocalMode()) {
     const tasks = lsGetTasks()
     const task = tasks.find(t => t.id === id && t.status === 'active')
@@ -408,7 +409,9 @@ export async function completeRecurringTask(id: string, nextDeadline: string): P
     })
     lsSetTasks(updated)
   } else {
-    const { error } = await createClient().rpc('complete_recurring_task', {
+    const { error } = connectorTask ? await createClient().rpc('ll_repeat', {
+      task_id: id, next_date: toUtcTs(nextDeadline),
+    }) : await createClient().rpc('complete_recurring_task', {
       task_id: id, next_deadline: toUtcTs(nextDeadline, true),
     })
     if (error) throw new Error('Could not complete this repeat. Check the connection and recurring-task database update.')
@@ -554,6 +557,7 @@ export async function logAiCall(log: AiLogInsert): Promise<void> {
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 function dbRowToTask(row: any): Task {
   return {
+    connectorTask:    row.import_details?.connector === true,
     id:               row.id,
     steps:            row.steps ?? [],
     userId:           row.user_id,

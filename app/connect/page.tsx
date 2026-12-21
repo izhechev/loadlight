@@ -94,7 +94,7 @@ export default async function Connect({
               <>
                 <p>
                   Allow ChatGPT and your dot to read active task names, dates,
-                  estimates, priorities and repeat settings, add tasks, complete
+                  estimates, priorities, notes, labels, project and repeat details, add or import tasks, complete
                   one-time tasks, and remove active tasks for 30 days?
                 </p>
                 <p>
