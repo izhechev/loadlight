@@ -83,6 +83,9 @@ declare
   source_id text;
   outcome text;
   seen text[] := '{}';
+  workload_zone text;
+  workload_date date;
+  candidates jsonb;
 begin
   if op in ('authorize','disconnect') then
     uid := auth.uid();
@@ -120,6 +123,25 @@ begin
       where a.user_id=uid and a.status='active'
       order by a.deadline nulls last,a.id limit 100 offset greatest(0,(args->>'offset')::int)
     ) t;
+    if coalesce((args->>'offset')::int,0) <= 0 then
+      workload_zone := args->>'time_zone';
+      if workload_zone is null and to_regclass('loadlight_private.devices') is not null then
+        select min(zone) into workload_zone from loadlight_private.devices where owner_id=uid having count(distinct zone)=1;
+      end if;
+      workload_zone := coalesce(workload_zone,'UTC');
+      if not exists(select from pg_timezone_names where name=workload_zone) then return '{"error":"Invalid time zone"}'; end if;
+      workload_date := (now() at time zone workload_zone)::date;
+      select coalesce(jsonb_agg(c),'[]') into candidates from (
+        select id,name,start_date,deadline,estimated_minutes,priority,recurring,recurring_days
+        from public.tasks where user_id=uid and status='active' and not inbox
+          and (snoozed_until is null or snoozed_until<=now())
+          and ((start_date at time zone 'UTC')::date=workload_date or (deadline at time zone 'UTC')::date<=workload_date)
+        order by start_date nulls last,deadline,id
+      ) c;
+      return jsonb_build_object('tasks',result,'workload_input',jsonb_build_object(
+        'date',workload_date,'time_zone',workload_zone,'candidates',candidates,
+        'mode',coalesce((select balance_mode from public.profiles where id=uid),'average')));
+    end if;
     return jsonb_build_object('tasks',result);
   elsif op in ('add_task','preview_todoist_import','import_todoist_tasks') then
     batch := case when op='add_task' then jsonb_build_array(args) else args->'tasks' end;

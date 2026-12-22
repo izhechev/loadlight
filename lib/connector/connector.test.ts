@@ -245,3 +245,20 @@ it('sets custom, off and default reminders via MCP and rejects invalid leads', a
   await POST(req(call('add_task', input), true))
   expect(rpc).toHaveBeenLastCalledWith('add_task', 'test', input)
 })
+
+it.each([['chill',120],['average',240],['beast',360]] as const)('reports %s days at the inclusive limit across pages', async (mode, threshold) => {
+  for (const gap of [0, 1]) {
+    const candidates = [
+      { name: 'Scheduled and due', start_date: '2027-01-02T09:00:00Z', deadline: '2027-01-02', estimated_minutes: threshold - 30 - gap },
+      { name: 'Overdue', deadline: '2027-01-01' },
+      { name: 'Tomorrow', start_date: '2027-01-03' },
+    ]
+    const input = { time_zone: 'Europe/Sofia' }
+    vi.mocked(rpc).mockResolvedValueOnce({ tasks: [], workload_input: { ...input, date: '2027-01-02', mode, candidates } })
+    const response = await POST(req(call('list_tasks', input), true))
+    const result = (await response.json()).result.structuredContent
+    expect(result.daily_workload).toMatchObject({ task_count: 2, minutes: threshold - gap, heavy: !gap, threshold_minutes: threshold, assumed_30_minutes: 1 })
+    expect(result.workload_input).toBeUndefined()
+    expect(rpc).toHaveBeenLastCalledWith('list_tasks', 'test', input)
+  }
+})

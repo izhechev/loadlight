@@ -6,6 +6,7 @@ import { ClassicIcon, type IconName } from "@/lib/classic-icons"
 import { AppLayout } from "@/components/app-layout"
 import { IPhoneReminders } from "@/components/iphone-reminders"
 import { PlanningSettings } from "@/components/planning-settings"
+import { upsertProfile } from "@/lib/data/tasks"
 import { useOverwhelmedStore } from "@/lib/store/overwhelmedStore"
 import { getTasks, updateTask, type Task } from "@/lib/data/tasks"
 import { findDuplicateGroups, type DuplicateGroup } from "@/lib/utils/duplicates"
@@ -31,6 +32,7 @@ const BACKUP_KEYS = [
 
 export default function SettingsPage() {
   const { state, signals, reset } = useOverwhelmedStore()
+  const [modeError, setModeError] = useState(false)
   const [balanceMode, setBalanceMode] = useState<BalanceMode>('average')
   const [chillLockUntil, setChillLockUntil] = useState<number | null>(null)
   const [saved, setSaved] = useState(false)
@@ -102,6 +104,8 @@ export default function SettingsPage() {
       try { localStorage.setItem('loadlight-chill-lock', String(until)) } catch { /* ignore */ }
     }
     setBalanceMode(mode)
+    setModeError(false)
+    void upsertProfile({ balanceMode: mode }).catch(() => setModeError(true))
     try {
       const stored = localStorage.getItem('loadlight-user')
       const p = stored ? JSON.parse(stored) as Record<string, unknown> : {}
@@ -138,6 +142,7 @@ export default function SettingsPage() {
 
   return (
     <AppLayout>
+      {modeError && <p role="alert">This mode is saved locally. Dot could not get the new mode. Please try again.</p>}
       {/* Chill Guy lock override modal */}
         {showOverrideModal && (
           <div className="anim-overlay-in" style={{ position: 'fixed', inset: 0, zIndex: 50, display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'rgba(0,0,0,0.45)', padding: 16 }}>

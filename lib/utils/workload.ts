@@ -43,8 +43,7 @@ export function activeWorkload<T extends WorkloadTask>(tasks: readonly T[], now:
   )
 }
 
-export function workloadDeadline(task: WorkloadTask, now: number): string | null {
-  const today = dayKey(new Date(now))
+export function workloadDeadline(task: WorkloadTask, now: number, today = dayKey(new Date(now))): string | null {
   return effectiveDeadline({
     name: task.name,
     deadline: task.deadline ?? null,
@@ -73,10 +72,9 @@ export function dueIn48Hours(deadline: string | null | undefined, now: number): 
   return workloadTime(deadline) <= now + 48 * 60 * 60_000
 }
 
-export function getDailyWorkload<T extends WorkloadTask>(tasks: readonly T[], mode: string, now = Date.now()) {
-  const today = dayKey(new Date(now))
+export function getDailyWorkload<T extends WorkloadTask>(tasks: readonly T[], mode: string, now = Date.now(), today = dayKey(new Date(now))) {
   const active = activeWorkload(tasks, now).filter(task => {
-    const due = taskDay(workloadDeadline(task, now))
+    const due = taskDay(workloadDeadline(task, now, today))
     return plannedDay(task) === today || (!!due && due <= today)
   })
   const minutes = active.reduce((total, task) => total + taskMinutes(task), 0)

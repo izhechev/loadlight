@@ -8,6 +8,7 @@ import { AppLayout } from "@/components/app-layout"
 import { ScheduleConflicts } from "@/components/schedule-conflicts"
 import { ScheduleReview } from "@/components/schedule-review"
 import { ChillSuggestions } from "@/components/chill-suggestions"
+import { upsertProfile } from "@/lib/data/tasks"
 import { useOverwhelmedStore } from "@/lib/store/overwhelmedStore"
 import { useCategoryStore, getCategoryClasses } from "@/lib/store/categoryStore"
 import { ClassicIcon, categoryIconName } from "@/lib/classic-icons"
@@ -200,6 +201,7 @@ export default function DashboardPage() {
   const [now, setNow] = useState(() => Date.now())
   const [loaded, setLoaded] = useState(false)
   const [sliderValue, setSliderValue] = useState(50)
+  const [modeError, setModeError] = useState(false)
   const [balanceMode, setBalanceMode] = useState<BalanceMode>('average')
   const [chillLockUntil, setChillLockUntil] = useState<number | null>(null)
   const [showChillLockModal, setShowChillLockModal] = useState(false)
@@ -365,6 +367,8 @@ export default function DashboardPage() {
   function applySliderMode(v: number, mode: BalanceMode, lockDays: number | null) {
     setSliderValue(v)
     setBalanceMode(mode)
+    setModeError(false)
+    void upsertProfile({ balanceMode: mode }).catch(() => setModeError(true))
     if (mode === 'chill' && lockDays) {
       const until = Date.now() + lockDays * 24 * 60 * 60 * 1000
       setChillLockUntil(until)
@@ -397,6 +401,7 @@ export default function DashboardPage() {
 
   return (
     <AppLayout>
+      {modeError && <p role="alert">This mode is saved locally. Dot could not get the new mode. Please try again.</p>}
       {showChillLockModal && (
         <div className="anim-overlay-in" style={{ position: 'fixed', inset: 0, zIndex: 50, display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'rgba(0,0,0,0.45)', padding: 16 }}>
           <div className="skeu-card max-w-sm w-full p-6 anim-scale-in">
