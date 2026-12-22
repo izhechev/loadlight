@@ -401,7 +401,7 @@ export async function applyTaskSchedule(changes: TaskScheduleChange[], snapshot:
   notifyTasksChanged()
 }
 
-export async function completeRecurringTask(id: string, nextDeadline: string, preserveDetails = false): Promise<void> {
+export async function completeRecurringTask(id: string, nextDeadline: string, preserveDetails = false, byStart = false): Promise<void> {
   if (isLocalMode()) {
     const tasks = lsGetTasks()
     const task = tasks.find(t => t.id === id && t.status === 'active')
@@ -417,7 +417,7 @@ export async function completeRecurringTask(id: string, nextDeadline: string, pr
     lsSetTasks(updated)
   } else {
     const { error } = preserveDetails ? await createClient().rpc('ll_repeat', {
-      task_id: id, next_date: toUtcTs(nextDeadline, true),
+      task_id: id, next_date: toUtcTs(nextDeadline, !byStart),
     }) : await createClient().rpc('complete_recurring_task', {
       task_id: id, next_deadline: toUtcTs(nextDeadline, true),
     })

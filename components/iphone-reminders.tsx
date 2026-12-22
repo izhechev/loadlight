@@ -152,8 +152,8 @@ export function IPhoneReminders() {
     <section className="skeu-card p-5 space-y-3 text-sm">
       <h2 className="font-black">iPhone reminders</h2>
       <p>
-        Get the task name and deadline on your Lock Screen, even when LoadLight
-        is closed. Only timed deadlines qualify.
+        Get the task name and time on your Lock Screen, even when LoadLight
+        is closed. Reminders cover scheduled starts and deadlines with a time.
       </p>
       {setup && (
         <>

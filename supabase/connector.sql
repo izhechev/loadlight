@@ -140,12 +140,18 @@ begin
  where id=task_id and user_id=auth.uid() and status='active' and recurring<>'none'
  and import_details<>'{}'::jsonb returning * into original;
  if not found then return; end if;
- delta:=next_date-coalesce(original.deadline,original.start_date);
+ delta:=next_date-case when original.import_details ? 'repeat_rule'
+   then coalesce(original.start_date,original.deadline)
+   else coalesce(original.deadline,original.start_date) end;
  if delta is null or delta<=interval '0' then raise exception 'Invalid repeat date'; end if;
  insert into public.tasks(user_id,name,category,life_domain,demand_type,difficulty,priority,
    start_date,deadline,estimated_minutes,notes,recurring,recurring_hours,recurring_days,steps,import_details)
  values(original.user_id,original.name,original.category,original.life_domain,original.demand_type,
-   original.difficulty,original.priority,original.start_date+delta,original.deadline+delta,
+   original.difficulty,original.priority,original.start_date+delta,
+   case when original.start_date is not null and original.import_details ? 'repeat_rule'
+     and (original.deadline at time zone 'UTC')::time in ('00:00','23:59:59.999')
+     then original.deadline+((next_date at time zone 'UTC')::date-(original.start_date at time zone 'UTC')::date)*interval '1 day'
+     else original.deadline+delta end,
    original.estimated_minutes,original.notes,original.recurring,original.recurring_hours,original.recurring_days,
    coalesce((select jsonb_agg(step || '{"done":false}'::jsonb order by position)
      from jsonb_array_elements(original.steps) with ordinality s(step,position)), '[]'::jsonb),

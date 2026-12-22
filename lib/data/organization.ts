@@ -1,4 +1,5 @@
 export type Details = {
+  repeat_rule?: string
   project?: string
   project_id?: string
   section?: string

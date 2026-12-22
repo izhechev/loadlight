@@ -2,7 +2,7 @@
 
 Install LoadLight from Safari with Add to Home Screen on iOS 16.4 or newer. Open the installed app, sign in, and go to Settings → iPhone reminders. Select a lead time and tap Turn on reminders, then Allow. Send test requests one real push per minute at most. Reopen Settings after changing time zones to sync the device clock zone.
 
-Reminders use active timed deadlines. Date-only entries, midnight placeholders, inbox items and snoozed tasks are excluded. Tasks added inside the selected window qualify on the next minute check. Each account can register ten devices. Apple delivery and Focus settings can affect timing.
+Reminders cover timed starts and deadlines on active tasks. Matching times produce one alert. Date-only entries, midnight placeholders, inbox items and snoozed tasks are excluded. Tasks added inside the selected window qualify on the next minute check. Each account can register ten devices. Apple delivery and Focus settings can affect timing.
 
 ## Server setup
 

@@ -174,14 +174,15 @@ export function BalanceCheckProvider() {
         for (const t of all) {
           if (t.done || t.status === 'completed' || t.status === 'archived' || (t.snoozedUntil ?? 0) > Date.now()) continue
           const deadline = workloadDeadline(t, Date.now())
-          if (!deadline || !deadline.slice(11, 16) || deadline.slice(11, 16) === '00:00') continue
-          const ms = Date.parse(`${deadline.replace(' ', 'T').slice(0, 16)}:00Z`)
-          const key = `${t.id}|${ms}`
-          // Fire within the 2 minutes after the deadline passes, once per task+time
-          if (!notified.includes(key) && !isNaN(ms) && ms <= nowWall && nowWall - ms < 120_000) {
-            new Notification(t.name, { body: 'Due now · LoadLight', tag: key })
-            notified = [...notified, key].slice(-100)
-            localStorage.setItem(REMINDER_KEY, JSON.stringify(notified))
+          for (const when of [deadline, t.startDate]) {
+            if (!when || !when.slice(11, 16) || when.slice(11, 16) === '00:00') continue
+            const ms = Date.parse(when.slice(0, 10) + 'T' + when.slice(11, 16) + ':00Z')
+            const key = t.id + '|' + ms
+            if (!notified.includes(key) && ms <= nowWall && nowWall - ms < 120_000) {
+              new Notification(t.name, { body: when === deadline ? 'Due now · LoadLight' : 'Starts now · LoadLight', tag: key })
+              notified = [...notified, key].slice(-100)
+              localStorage.setItem(REMINDER_KEY, JSON.stringify(notified))
+            }
           }
         }
       } catch { /* ignore */ }

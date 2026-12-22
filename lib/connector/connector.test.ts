@@ -185,3 +185,27 @@ it('refuses imports without source IDs and oversized batches', async () => {
   }
   expect(rpc).not.toHaveBeenCalled()
 })
+it('previews moved schedules and matching alerts without creating tasks', async () => {
+  const tasks = [
+    {
+      todoist_id: 'a',
+      name: 'Review',
+      repeat_rule: 'every mon,fri',
+      start_date: '2027-01-01T11:00',
+      deadline: '2027-01-01T11:00',
+    },
+  ]
+  vi.mocked(rpc)
+    .mockClear()
+    .mockResolvedValueOnce({ results: [{ todoist_id: 'a', status: 'ready' }] })
+  const r = await POST(req(call('preview_todoist_import', { tasks }), true))
+  expect((await r.json()).result.structuredContent.results[0]).toMatchObject({
+    next_scheduled: '2027-01-04T11:00',
+    alerts: ['2027-01-01T11:00'],
+  })
+  expect(rpc).toHaveBeenCalledExactlyOnceWith(
+    'preview_todoist_import',
+    'test',
+    { tasks: [{ ...tasks[0], recurring: 'weekly' }] },
+  )
+})

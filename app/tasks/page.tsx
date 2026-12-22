@@ -9,6 +9,7 @@ import { useCategoryStore, getCategoryClasses } from "@/lib/store/categoryStore"
 import { ClassicIcon, categoryIconName } from "@/lib/classic-icons"
 import { getTasks, updateTask, completeRecurringTask, isLocalMode, type TaskStep } from "@/lib/data/tasks"
 import { deadlineStatus, dateKey, toInputDt, formatDate, formatTime, difficultyDots } from "@/lib/utils/taskUtils"
+import { nextTodoist, parseRepeat } from "@/lib/utils/todoistRepeat"
 import { nextRecurrenceDeadline, recurringLabel, isPastDeadline, isRecurring, localDeadlineMs } from "@/lib/utils/recurrence"
 import { buildSchedule, localDateStr, selectSchedulable, type DaySchedule } from "@/lib/utils/scheduling"
 import { readStoredAvailability } from "@/lib/utils/availability"
@@ -287,6 +288,14 @@ export default function TasksPage() {
     if (!task) return
     try {
       if (!task.done && isRecurring(task)) {
+        const rule = task.details?.repeat_rule
+        const current = task.start_date ?? task.deadline
+        if (rule && current && parseRepeat(rule)) {
+          const following = nextTodoist(rule, current, localDateStr())
+          if (following) await completeRecurringTask(id, following, true, !!task.start_date)
+          else await updateTask(id, { status: 'completed', completedAt: new Date().toISOString() })
+          return
+        }
         const next = nextRecurrenceDeadline(effectiveDeadline(task) ?? task.start_date, { recurring: task.recurring, recurringDays: task.recurring_days, recurringHours: task.recurring_hours }, Date.now())
         if (next) await completeRecurringTask(id, next, task.connectorTask || !!Object.keys(task.details ?? {}).length)
       } else {
@@ -448,7 +457,7 @@ export default function TasksPage() {
             <span className={`text-[10px] px-2 py-0.5 rounded-full font-bold ${DEMAND_COLORS[task.demand_type]} border border-white/5 shadow-sm`}>{task.demand_type}</span>
             <span className="text-xs text-slate-400 font-mono tracking-tighter">{difficultyDots(task.difficulty)}</span>
             {(() => {
-              const lbl = recurringLabel({ recurring: task.recurring, recurringDays: task.recurring_days, recurringHours: task.recurring_hours })
+              const lbl = task.details?.repeat_rule || recurringLabel({ recurring: task.recurring, recurringDays: task.recurring_days, recurringHours: task.recurring_hours })
               if (!lbl) return null
               const cls = task.recurring_hours
                 ? 'bg-violet-100/90 text-violet-700 border-violet-300/50'
@@ -1042,15 +1051,16 @@ export default function TasksPage() {
                   {/* Recurring */}
                   <div className="space-y-1">
                     <label className="vista-label">Recurring</label>
+                    {editingTask.details?.repeat_rule && <p className="text-sm">Current rule: {editingTask.details.repeat_rule}. Choosing a repeat below replaces it.</p>}
                     <div className="flex gap-2 flex-wrap">
                       {(['none','daily','weekly','monthly','yearly'] as const).map(r => (
-                        <button key={r} onClick={() => setEditingTask({ ...editingTask, recurring: r, recurring_hours: null, recurring_days: null })}
+                        <button key={r} onClick={() => setEditingTask({ ...editingTask, details: { ...editingTask.details, repeat_rule: undefined }, recurring: r, recurring_hours: null, recurring_days: null })}
                           className={`flex-1 py-1.5 rounded-lg text-xs font-black border transition-all capitalize ${editingTask.recurring === r && !editingTask.recurring_hours && !editingTask.recurring_days ? 'bg-emerald-100 text-emerald-700 border-emerald-300 shadow-inner' : 'bg-white/70 text-slate-400 border-slate-200 hover:bg-white'}`}>
                           {r}
                         </button>
                       ))}
                       <button
-                        onClick={() => setEditingTask({ ...editingTask, recurring: 'daily', recurring_hours: editingTask.recurring_hours ?? 8, recurring_days: null })}
+                        onClick={() => setEditingTask({ ...editingTask, details: { ...editingTask.details, repeat_rule: undefined }, recurring: 'daily', recurring_hours: editingTask.recurring_hours ?? 8, recurring_days: null })}
                         className={`flex-1 py-1.5 rounded-lg text-xs font-black border transition-all ${editingTask.recurring_hours ? 'bg-violet-100 text-violet-700 border-violet-300 shadow-inner' : 'bg-white/70 text-slate-400 border-slate-200 hover:bg-white'}`}>
                         Every Xh
                       </button>
@@ -1063,7 +1073,7 @@ export default function TasksPage() {
                         const active = !editingTask.recurring_hours && !!editingTask.recurring_days && editingTask.recurring === opt.rec
                         return (
                           <button key={opt.label}
-                            onClick={() => setEditingTask({ ...editingTask, recurring: opt.rec, recurring_days: opt.days, recurring_hours: null })}
+                            onClick={() => setEditingTask({ ...editingTask, details: { ...editingTask.details, repeat_rule: undefined }, recurring: opt.rec, recurring_days: opt.days, recurring_hours: null })}
                             className={`flex-1 py-1.5 rounded-lg text-xs font-black border transition-all ${active ? 'bg-sky-100 text-sky-700 border-sky-300 shadow-inner' : 'bg-white/70 text-slate-400 border-slate-200 hover:bg-white'}`}>
                             {opt.label}
                           </button>
@@ -1078,7 +1088,7 @@ export default function TasksPage() {
                           min="1"
                           max="23"
                           value={editingTask.recurring_hours}
-                          onChange={e => setEditingTask({ ...editingTask, recurring_hours: parseInt(e.target.value) || 1 })}
+                          onChange={e => setEditingTask({ ...editingTask, details: { ...editingTask.details, repeat_rule: undefined }, recurring_hours: parseInt(e.target.value) || 1 })}
                           className="input-skeu w-16 rounded-lg px-2 py-1.5 text-sm text-slate-700 focus:outline-none"
                         />
                         <span className="text-xs text-slate-500 font-bold">hours</span>
@@ -1099,7 +1109,7 @@ export default function TasksPage() {
                             value={shown}
                             onChange={e => {
                               const v = Math.max(2, parseInt(e.target.value) || 2)
-                              setEditingTask({ ...editingTask, recurring_days: isWeeks ? v * 7 : v })
+                              setEditingTask({ ...editingTask, details: { ...editingTask.details, repeat_rule: undefined }, recurring_days: isWeeks ? v * 7 : v })
                             }}
                             className="input-skeu w-16 rounded-lg px-2 py-1.5 text-sm text-slate-700 focus:outline-none"
                           />

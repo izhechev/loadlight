@@ -22,9 +22,17 @@ begin
  (uid,'Snoozed',wall at time zone 'UTC','active',now()+interval '20 minutes'),
  (uid,'Later',(wall+interval '1 hour') at time zone 'UTC','active',null),
  (uid,'Date only',(wall::date+time '23:59:59.999') at time zone 'UTC','active',null);
+ insert into public.tasks(user_id,name,start_date,deadline) values
+ (uid,'Start only',wall at time zone 'UTC',null),
+ (uid,'Same time',wall at time zone 'UTC',wall at time zone 'UTC'),
+ (uid,'Both',wall at time zone 'UTC',(wall+interval '2 minutes') at time zone 'UTC'),
+ (uid,'No clock',wall::date at time zone 'UTC',null);
  insert into loadlight_private.wakeups(digest) values(sha256(convert_to(ticket::text,'UTF8')));
  payload:=public.ll_claim_push(ticket);
- if jsonb_array_length(payload) is distinct from 1 or payload->0->>'name'<>'Only due' then raise exception 'Wrong reminder'; end if;
+ if jsonb_array_length(payload) is distinct from 5
+   or (select count(*) from jsonb_array_elements(payload) x where x->>'kind'='start')<>2
+   or (select count(*) from jsonb_array_elements(payload) x where x->>'name'='Same time')<>1
+   or (select count(*) from jsonb_array_elements(payload) x where x->>'name'='Both')<>2 then raise exception 'Wrong reminder'; end if;
  if public.ll_claim_push(ticket) is not null then raise exception 'Ticket replay'; end if;
  if exists(select from loadlight_private.due_push) then raise exception 'Duplicate reminder'; end if;
  perform public.ll_finish_push(jsonb_build_array(jsonb_build_object('receipt',payload->0->>'receipt','gone',true)));

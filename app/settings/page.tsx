@@ -369,7 +369,7 @@ export default function SettingsPage() {
           <div>
             <p className="font-black text-sm" style={{ color: '#1a1a1a' }}>Open-tab reminders</p>
             <p className="text-xs font-bold" style={{ color: '#5a7a9a' }}>
-              Browser notification when a task with a fixed time is due. Works while a LoadLight tab is open.
+              Browser notification at scheduled starts and timed deadlines. Works while a LoadLight tab is open.
             </p>
           </div>
           <button

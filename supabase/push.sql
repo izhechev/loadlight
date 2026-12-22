@@ -54,14 +54,19 @@ grant execute on function public.ll_device to authenticated;
 
 -- The app stores the entered clock time in the UTC fields of each timestamp.
 create or replace view loadlight_private.due_push as
-select d.id device,t.id task,t.deadline due,t.name,d.endpoint,d.keys,d.zone,
- (t.deadline at time zone 'UTC') at time zone d.zone as instant
+select d.id device,t.id task,e.due,t.name,d.endpoint,d.keys,d.zone,
+ (e.due at time zone 'UTC') at time zone d.zone as instant,e.kind
 from loadlight_private.devices d join public.tasks t on t.user_id=d.owner_id
-left join loadlight_private.deliveries s on s.device=d.id and s.task=t.id and s.due=t.deadline
+cross join lateral (
+ select t.deadline as due,'deadline'::text as kind
+ union all
+ select t.start_date,'start' where t.start_date is distinct from t.deadline
+) e
+left join loadlight_private.deliveries s on s.device=d.id and s.task=t.id and s.due=e.due
 where t.status='active' and not t.inbox and (t.snoozed_until is null or t.snoozed_until<=now())
- and (t.deadline at time zone 'UTC')::time not in ('00:00','23:59:59.999')
- and (t.deadline at time zone 'UTC') at time zone d.zone > now()
- and (t.deadline at time zone 'UTC') at time zone d.zone <= now()+make_interval(mins=>d.minutes)
+ and (e.due at time zone 'UTC')::time not in ('00:00','23:59:59.999')
+ and (e.due at time zone 'UTC') at time zone d.zone > now()
+ and (e.due at time zone 'UTC') at time zone d.zone <= now()+make_interval(mins=>d.minutes)
  and (s.device is null or s.retry<=now());
 revoke all on loadlight_private.due_push from public,anon,authenticated;
 

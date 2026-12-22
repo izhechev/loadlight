@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { parseRepeat, nextTodoist } from '../utils/todoistRepeat'
 import { rpc } from './oauth'
 const date = z
   .union([z.iso.date(), z.iso.datetime({ local: true, offset: true })])
@@ -46,7 +47,7 @@ const fields = {
   repeat_rule: text
     .optional()
     .describe(
-      'Original Todoist repeat text. Only set recurring if the cadence matches exactly. Unsupported rules are skipped.',
+      'Original Todoist repeat text. Pass verbatim even for moved occurrences. LoadLight derives the cadence and skips unknown rules.',
     ),
 }
 const batch = z.strictObject({
@@ -95,5 +96,39 @@ export const bearer = (r: Request) =>
 export async function execute(op: Op, token: string, input: unknown) {
   const args = tools[op].schema.safeParse(input)
   if (!args.success) return { error: 'Invalid task arguments' }
+  if ('tasks' in args.data) {
+    const tasks = args.data.tasks.map((task) => {
+      if (!task.repeat_rule) return task
+      const rule = parseRepeat(task.repeat_rule)
+      const mapped = { ...task }
+      delete mapped.recurring_days
+      mapped.recurring = rule?.cadence ?? 'none'
+      if (
+        rule &&
+        'step' in rule &&
+        rule.step > (rule.cadence === 'weekly' ? 7 : 1)
+      )
+        mapped.recurring_days = rule.step
+      return mapped
+    })
+    const response = await rpc(op, token, { tasks })
+    if (op === 'preview_todoist_import' && response?.results) {
+      for (const row of response.results) {
+        const task = tasks.find((t) => t.todoist_id === row.todoist_id)
+        if (!task || row.status !== 'ready') continue
+        const anchor = task.start_date ?? task.deadline
+        if (task.repeat_rule && anchor)
+          row.next_scheduled = nextTodoist(task.repeat_rule, anchor)
+        row.alerts = [
+          ...new Set(
+            [task.start_date, task.deadline]
+              .filter((v) => v && v.length > 10 && v.slice(11, 16) !== '00:00')
+              .map((v) => v!.slice(0, 16)),
+          ),
+        ]
+      }
+    }
+    return response
+  }
   return rpc(op, token, args.data)
 }

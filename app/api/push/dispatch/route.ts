@@ -8,6 +8,7 @@ interface Delivery {
   keys: webpush.PushSubscription['keys']
   receipt: string
   name: string
+  kind: 'start' | 'deadline'
   instant: string
   zone: string
   task: string
@@ -29,13 +30,13 @@ export async function POST(request: Request) {
   if (!data) return new Response(null, { status: error ? 503 : 403 })
   const results = await Promise.all(
     (data as Delivery[]).map(
-      async ({ endpoint, keys, receipt, name, instant, zone, task }) => {
+      async ({ endpoint, keys, receipt, name, instant, zone, task, kind }) => {
         try {
           const due = new Date(instant)
           const ttl = Math.floor((due.getTime() - Date.now()) / 1000)
           if (ttl < 1) return { receipt }
           const body =
-            'Due ' +
+            (kind === 'start' ? 'Starts ' : 'Due ') +
             due.toLocaleString('en-GB', {
               timeZone: zone,
               day: 'numeric',
@@ -45,7 +46,7 @@ export async function POST(request: Request) {
             })
           const status = await sendPush(
             { endpoint, keys },
-            { title: name.slice(0, 200), body, tag: task },
+            { title: name.slice(0, 200), body, tag: task + '-' + instant },
             ttl,
           )
           return status === 'retry'
