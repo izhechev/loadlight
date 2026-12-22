@@ -13,6 +13,59 @@ create table if not exists loadlight_private.connector_grants (
 alter table loadlight_private.connector_grants enable row level security;
 revoke all on loadlight_private.connector_grants from public, anon, authenticated;
 
+-- Only the authenticated connector dispatcher supplies the owner.
+create or replace function loadlight_private.sync_schedules(owner uuid, payload jsonb, apply_changes boolean)
+returns jsonb language plpgsql security invoker set search_path = '' as $$
+declare
+  zone_name text := payload->>'time_zone';
+  entry jsonb;
+  source_id text;
+  raw_due text;
+  previous timestamptz;
+  proposed timestamptz;
+  current_task public.tasks;
+  outcome text;
+  results jsonb := '[]';
+begin
+  if jsonb_typeof(payload->'schedules') is distinct from 'array'
+    or jsonb_array_length(payload->'schedules') not between 1 and 50
+    or not exists(select 1 from pg_timezone_names where name=zone_name)
+    or exists(select 1 from jsonb_array_elements(payload->'schedules') e group by e->>'todoist_id' having count(*)>1)
+  then return '{"error":"Invalid time zone, batch size or duplicate ID"}'; end if;
+
+  for entry in select value from jsonb_array_elements(payload->'schedules') order by value->>'todoist_id' loop
+    source_id := entry->>'todoist_id';
+    raw_due := entry->>'due_date';
+    if not (entry ?& array['todoist_id','due_date','expected_start'])
+      or coalesce(source_id,'') !~ '^[A-Za-z0-9_-]{1,100}$'
+      or (raw_due is not null and raw_due !~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}(T[0-9]{2}:[0-9]{2}(:[0-9]{2}([.][0-9]+)?)?(Z|[+-][0-9]{2}:[0-9]{2})?)?$')
+    then raise exception 'Invalid schedule'; end if;
+    previous := (entry->>'expected_start')::timestamptz;
+    -- LoadLight encodes the intended wall clock in UTC columns.
+    proposed := (case when raw_due ~ '(Z|[+-][0-9]{2}:[0-9]{2})$'
+      then raw_due::timestamptz at time zone zone_name
+      else raw_due::timestamp end) at time zone 'UTC';
+    select * into current_task from public.tasks
+      where user_id=owner and todoist_id=source_id and status='active';
+    if not found then outcome := 'not_active_or_missing';
+    elsif current_task.start_date is not distinct from proposed then outcome := 'unchanged';
+    elsif current_task.start_date is distinct from previous then outcome := 'conflict';
+    elsif proposed is null and (current_task.recurring<>'none' or current_task.import_details ? 'repeat_rule'
+      or current_task.recurring_days is not null or current_task.recurring_hours is not null)
+      then outcome := 'repeat_requires_schedule';
+    elsif apply_changes then
+      update public.tasks set start_date=proposed where user_id=owner and id=current_task.id
+        and status='active' and todoist_id=source_id and start_date is not distinct from previous
+        and recurring is not distinct from current_task.recurring and import_details is not distinct from current_task.import_details;
+      outcome := case when found then 'updated' else 'conflict' end;
+    else outcome := 'ready'; end if;
+    results := results || jsonb_build_object('todoist_id',source_id,'status',outcome,
+      'before',current_task.start_date,'proposed',proposed);
+  end loop;
+  return jsonb_build_object('results',results);
+end $$;
+revoke all on function loadlight_private.sync_schedules(uuid,jsonb,boolean) from public,anon,authenticated;
+
 -- One public OAuth client, one fixed callback and one resource. Never accept a caller-supplied owner.
 create or replace function public.ll_connector(op text, credential text, args jsonb default '{}')
 returns jsonb language plpgsql security definer set search_path = '' as $$
@@ -109,6 +162,8 @@ begin
       result := result || jsonb_build_object('todoist_id',source_id,'status',outcome,'id',task_id);
     end loop;
     return jsonb_build_object('results',result);
+  elsif op in ('preview_todoist_sync','sync_todoist_tasks') then
+    return loadlight_private.sync_schedules(uid,args,op='sync_todoist_tasks');
   elsif op='complete_task' then
     update public.tasks set status='completed',completed_at=now()
       where user_id=uid and id=(args->>'id')::uuid and status='active'

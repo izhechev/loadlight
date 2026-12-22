@@ -56,6 +56,14 @@ const batch = z.strictObject({
     .min(1)
     .max(50),
 })
+const schedules = z.strictObject({
+  time_zone: z.string().min(1).max(100).describe('User-confirmed IANA time zone for offset times, e.g. Europe/Sofia.'),
+  schedules: z.array(z.strictObject({
+    todoist_id: source,
+    due_date: date.nullable().describe('Raw Todoist dueDate, retaining any Z or offset. Null only for an explicitly verified unscheduled task.'),
+    expected_start: z.iso.datetime({ offset: true }).nullable().describe('Exact start_date from LoadLight list_tasks, or null if absent.'),
+  })).min(1).max(50),
+})
 export const tools = {
   list_tasks: {
     description:
@@ -88,6 +96,14 @@ export const tools = {
     description:
       'Only after explicit approval, import the previewed tasks in batches of up to 50. Skip existing Todoist IDs and unsupported repeats. Never modify Todoist.',
     schema: batch,
+  },
+  preview_todoist_sync: {
+    description: 'Read-only comparison of current active tasks by Todoist ID. Pass raw Todoist dueDate and exact LoadLight start_date. LoadLight stores wall times with UTC suffix. Only offset-bearing Todoist values are converted. Report conflicts.',
+    schema: schedules,
+  },
+  sync_todoist_tasks: {
+    description: 'After explicit approval, apply only ready schedules from preview_todoist_sync with identical inputs. Changes active LoadLight start dates only. Never changes deadlines, completion history, recurrence or Todoist.',
+    schema: schedules,
   },
 }
 export type Op = keyof typeof tools

@@ -36,6 +36,8 @@ it('allows authenticated tool discovery without task data', async () => {
     'delete_task',
     'preview_todoist_import',
     'import_todoist_tasks',
+    'preview_todoist_sync',
+    'sync_todoist_tasks',
   ])
   expect(result.tools[4].annotations.readOnlyHint).toBe(true)
   expect(result.tools[0].annotations.readOnlyHint).toBe(true)
@@ -208,4 +210,18 @@ it('previews moved schedules and matching alerts without creating tasks', async 
     'test',
     { tasks: [{ ...tasks[0], recurring: 'weekly' }] },
   )
+})
+
+it('requires a prior schedule and refuses unrelated writes on sync', async () => {
+  const item = { todoist_id: 'a', due_date: '2026-12-23T09:00:00Z' }
+  for (const invalid of [item, { ...item, expected_start: null, deadline: null }]) {
+    const response = await POST(req(call('sync_todoist_tasks', { time_zone: 'Europe/Sofia', schedules: [invalid] }), true))
+    expect((await response.json()).result.isError).toBe(true)
+  }
+  const input = { time_zone: 'Europe/Sofia', schedules: [{ ...item, expected_start: null }] }
+  for (const name of ['preview_todoist_sync', 'sync_todoist_tasks']) {
+    vi.mocked(rpc).mockResolvedValueOnce({ results: [] })
+    await POST(req(call(name, input), true))
+    expect(rpc).toHaveBeenLastCalledWith(name, 'test', input)
+  }
 })
