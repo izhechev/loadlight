@@ -123,3 +123,17 @@ $$;
 revoke all on function public.ll_test_device from public,anon;
 grant execute on function public.ll_test_device to authenticated;
 commit;
+
+begin;
+create or replace function public.ll_test_iphone()
+returns jsonb language plpgsql security definer set search_path='' as $$
+declare uid uuid := auth.uid(); target text; devices_count int;
+begin
+  if uid is null or coalesce(auth.jwt()->>'is_anonymous','false')='true' then raise exception 'Sign in'; end if;
+  select count(*),min(endpoint) into devices_count,target from loadlight_private.devices where owner_id=uid;
+  if devices_count<>1 then return jsonb_build_object('count',devices_count); end if;
+  return public.ll_test_device(target);
+end $$;
+revoke all on function public.ll_test_iphone() from public,anon;
+grant execute on function public.ll_test_iphone() to authenticated;
+commit;

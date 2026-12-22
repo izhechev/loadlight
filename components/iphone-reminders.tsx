@@ -30,6 +30,7 @@ export function IPhoneReminders() {
   }>()
   const [message, setMessage] = useState('')
   const [busy, setBusy] = useState(false)
+  const [desktop, setDesktop] = useState(false)
   const [apple, setApple] = useState(false)
 
   useEffect(() => {
@@ -38,8 +39,10 @@ export function IPhoneReminders() {
       if (
         !/iPhone|iPad|iPod/.test(navigator.userAgent) &&
         !(navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)
-      )
+      ) {
+        setDesktop(!isLocalMode())
         return
+      }
       setApple(true)
       if (!matchMedia('(display-mode: standalone)').matches)
         return setMessage(
@@ -134,12 +137,16 @@ export function IPhoneReminders() {
       const response = await fetch('/api/push', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ endpoint: sub?.endpoint }),
+        body: JSON.stringify(desktop ? { registeredPhone: true } : { endpoint: sub?.endpoint }),
       })
+      if (response.status === 404) return setMessage('Open LoadLight from your iPhone Home Screen and turn on reminders first.')
+      if (response.status === 409) return setMessage('Multiple devices registered. Tap Send test on the iPhone you want to test.')
+      if (response.status === 410) return setMessage('Registration expired. Turn reminders off and back on from your iPhone.')
+      if (response.status === 403) return setMessage('Sign in again and retry the test.')
       if (response.status === 429)
         return setMessage('Wait a minute between tests.')
       if (!response.ok) throw new Error()
-      setMessage('Test sent. Check Notification Centre on your iPhone.')
+      setMessage('Apple accepted the test. Check Notification Centre on your iPhone.')
     } catch {
       setMessage('Test failed. Turn reminders off and back on, then try again.')
     } finally {
@@ -147,6 +154,14 @@ export function IPhoneReminders() {
     }
   }
 
+  if (desktop) return (
+    <section className="skeu-card p-5 space-y-3 text-sm">
+      <h2 className="font-black">iPhone reminders</h2>
+      <p>Enable reminders in LoadLight on your iPhone, then send a test here.</p>
+      <button type="button" className="vista-btn-secondary" disabled={busy} onClick={test}>Send test to iPhone</button>
+      <p role="status">{busy ? 'Sending…' : message}</p>
+    </section>
+  )
   if (!apple) return null
   return (
     <section className="skeu-card p-5 space-y-3 text-sm">
