@@ -41,6 +41,11 @@ const drawing = z.string().max(209).refine(raw => {
   const rows = raw.split('/')
   if (rows.length < 6 || rows.length > 14 || rows.some(row => !/^[.12wk34g]{1,14}$/.test(row))) return false
   const pixels = raw.replace(/[./]/g, '')
+  // The model sometimes repeats a solid tile with just a few accent pixels.
+  const detail = pixels.replace(/[23]/g, '').length
+  if (detail < Math.ceil(pixels.length * 0.14)) return false
+  const area = Math.max(...rows.map(row => row.length)) * rows.length
+  if (pixels.length > area * 0.94 && detail < pixels.length * 0.28) return false
   return pixels.length >= 18 && new Set(pixels).size >= 2 &&
     rows.filter(row => /[^.]/.test(row)).length >= 6 &&
     rows.some(row => /[^.].{4,}[^.]/.test(row)) && /[23]/.test(raw)

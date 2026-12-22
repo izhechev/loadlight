@@ -34,3 +34,10 @@ it('uses the preview palette with black borders and checkerboard shading', () =>
   const paths = pixelPaths(localDesign('University'))
   expect([...paths.keys()].sort()).toEqual(['000000','000080','0080ff','ffffff','ffff00'].sort())
 })
+
+it('rejects low-detail tiles on both fresh responses and cache reads', () => {
+  const tile = ['12222222222', ...Array(10).fill('22222222222')].join('/')
+  const icon = design.parse({ ...localDesign('Health'), pixels: tile })
+  expect(icon.pixels).toBeUndefined()
+  expect(icon.motif).toBe('heart')
+})
