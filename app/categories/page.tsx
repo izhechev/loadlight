@@ -6,6 +6,8 @@ import {
   CheckCircle, LayoutGrid, CalendarDays, Calendar, ChevronLeft,
   GripVertical, AlertTriangle, Settings2,
 } from "@/lib/icons"
+import { GroupIcon, useProjectIcons } from "@/components/project-icon"
+import { projectLabel } from "@/lib/ai/projectIcons"
 import { TaskText } from "@/components/task-text"
 import { AppLayout } from "@/components/app-layout"
 import { ClassicIcon, categoryIconName, PICKABLE_ICONS, type IconName } from "@/lib/classic-icons"
@@ -13,6 +15,12 @@ import { useCategoryStore, COLOR_OPTIONS, getCategoryClasses, type ColorKey } fr
 import { getTasks, getCatalog, type Task } from "@/lib/data/tasks"
 import { projectGroups, projectKey } from "@/lib/utils/projectGroups"
 import Link from "next/link"
+
+function OpenTask({ task }: { task: Task }) {
+  return <Link href={'/tasks?edit=' + encodeURIComponent(task.id)} prefetch={false}
+    aria-label={'Open ' + task.name}
+    className="absolute inset-0 rounded-[inherit] hover:bg-sky-400/10 focus-visible:outline-2 focus-visible:outline-blue-600" />
+}
 
 type BalanceMode = 'beast' | 'average' | 'chill'
 
@@ -49,6 +57,7 @@ export default function CategoriesPage() {
   const projects = projectGroups(tasks, savedProjects)
   const byProject = grouping ? grouping === 'project' : projects.some(p => p.id !== 'unassigned')
   const categories = byProject ? projects : original
+  const icons = useProjectIcons(byProject ? projects : [])
   const groupFor = (task: Task) => byProject ? projectKey(task) : (task.category || 'Personal').toLowerCase()
   const [expandedCat, setExpandedCat] = useState<string | null>(null)
   const [calMonth, setCalMonth] = useState(() => new Date())
@@ -251,13 +260,13 @@ export default function CategoriesPage() {
 
                       {/* Icon + color swatch */}
                       <div className={`w-8 h-8 rounded-lg ${colorData.bg} flex items-center justify-center border border-white/50 shrink-0`}>
-                        <ClassicIcon name={categoryIconName(cat)} size={20} alt={cat.name} />
+                        <GroupIcon group={cat} icons={icons} size={24} />
                       </div>
 
                       {/* Name + stats */}
                       <div className="flex-1 min-w-0">
                         <div className="flex items-center gap-2">
-                          <span className={`break-words min-w-0 font-black text-sm ${overshootCat ? 'text-orange-700' : colorData.text}`}>{cat.name}</span>
+                          <span className={`break-words min-w-0 font-black text-sm ${overshootCat ? 'text-orange-700' : colorData.text}`}>{byProject ? projectLabel(cat.name) : cat.name}</span>
                           {overshootCat && (
                             <span className="text-[9px] font-black bg-orange-100 text-orange-600 px-1.5 py-0.5 rounded-full border border-orange-200 inline-flex items-center gap-0.5">
                               <ChevronUp className="w-2.5 h-2.5" />{stats.workSharePct}% work load
@@ -304,7 +313,8 @@ export default function CategoriesPage() {
                         <div className="overflow-hidden anim-fade-in">
                           <div className="px-3 pb-3 pt-1 border-t border-white/50 space-y-1.5 mt-1">
                             {stats.active.map(t => (
-                              <div key={t.id} className="flex items-center gap-2 text-xs text-slate-700 bg-white/50 px-3 py-2 rounded-xl">
+                              <div key={t.id} className="relative [&_a[target]]:relative [&_a[target]]:z-10 [&_summary]:relative [&_summary]:z-10 flex items-center gap-2 text-xs text-slate-700 bg-white/50 px-3 py-2 rounded-xl">
+                                <OpenTask task={t} />
                                 <CheckCircle className={`w-3.5 h-3.5 shrink-0 ${colorData.text}`} />
                                 <div className="min-w-0 flex-1 break-words">
                                   <span className="font-semibold"><TaskText text={t.name} /></span>
@@ -363,8 +373,8 @@ export default function CategoriesPage() {
                   <div key={cat.id} className={`w-52 flex-shrink-0 rounded-2xl overflow-hidden border ${overshootCat ? 'border-orange-200 bg-orange-50/40' : 'border-sky-100/40 bg-white/50'} shadow-sm`}>
                     {/* Column header */}
                     <div className={`px-3 py-2.5 flex items-center gap-2 border-b ${overshootCat ? 'border-orange-200 bg-orange-50' : `border-sky-100/50 ${cls.bg}`}`}>
-                      <ClassicIcon name={categoryIconName(cat)} size={16} alt={cat.name} />
-                      <span className={`font-black text-xs flex-1 ${overshootCat ? 'text-orange-700' : cls.text}`}>{cat.name}</span>
+                      <GroupIcon group={cat} icons={icons} size={20} />
+                      <span className={`font-black text-xs flex-1 ${overshootCat ? 'text-orange-700' : cls.text}`}>{byProject ? projectLabel(cat.name) : cat.name}</span>
                       <span className="text-[10px] text-slate-400 font-bold">{stats.active.length} active</span>
                     </div>
 
@@ -374,7 +384,8 @@ export default function CategoriesPage() {
                         <>
                           <p className="text-[9px] font-black text-slate-400 uppercase tracking-widest px-1 pt-1">Active</p>
                           {stats.active.map(task => (
-                            <div key={task.id} className={`skeu-card p-2 border-l-2 ${overshootCat ? 'border-l-orange-300' : 'border-l-sky-200'}`}>
+                            <div key={task.id} className={`relative [&_a[target]]:relative [&_a[target]]:z-10 [&_summary]:relative [&_summary]:z-10 skeu-card p-2 border-l-2 ${overshootCat ? 'border-l-orange-300' : 'border-l-sky-200'}`}>
+                              <OpenTask task={task} />
                               <p className="text-[10px] font-bold text-slate-700 leading-snug"><TaskText text={task.name} /></p>
                               <div className="flex flex-wrap gap-1 mt-1">
                                 {task.deadline && (
@@ -395,7 +406,8 @@ export default function CategoriesPage() {
                         <>
                           <p className="text-[9px] font-black text-slate-400 uppercase tracking-widest px-1 pt-2">Done · {stats.done.length}</p>
                           {stats.done.slice(-3).map(task => (
-                            <div key={task.id} className="p-2 bg-slate-50/60 rounded-lg border border-slate-100">
+                            <div key={task.id} className="relative [&_a[target]]:relative [&_a[target]]:z-10 [&_summary]:relative [&_summary]:z-10 p-2 bg-slate-50/60 rounded-lg border border-slate-100">
+                              <OpenTask task={task} />
                               <p className="text-[10px] text-slate-400 line-through leading-snug"><TaskText text={task.name} /></p>
                             </div>
                           ))}
@@ -454,17 +466,18 @@ export default function CategoriesPage() {
                                  'bg-white/30 border-sky-100/30'
                   }`}>
                     <p className={`text-[11px] font-black mb-1 ${isToday ? 'text-sky-700' : isPast ? 'text-slate-300' : 'text-slate-400'}`}>{day}</p>
-                    <div className="space-y-0.5">
-                      {dayTasks.slice(0, 2).map(task => {
+                    <div className="space-y-0.5 max-h-32 overflow-y-auto">
+                      {dayTasks.map(task => {
                         const cat = categories.find(c => (byProject ? c.id : c.name.toLowerCase()) === groupFor(task))
                         const cls = getCategoryClasses(cat?.color ?? 'sky')
                         return (
-                          <div key={task.id} className={`text-[9px] px-1 py-0.5 rounded font-bold truncate ${cls.bg} ${cls.text}`} title={task.name}>
+                          <div key={task.id} className={`relative [&_a[target]]:relative [&_a[target]]:z-10 [&_summary]:relative [&_summary]:z-10 text-[10px] px-1 py-1.5 rounded font-bold truncate ${cls.bg} ${cls.text}`} title={task.name}>
+                            <OpenTask task={task} />
                             <TaskText text={task.name} />
                           </div>
                         )
                       })}
-                      {dayTasks.length > 2 && <p className="text-[9px] text-slate-400 font-bold">+{dayTasks.length - 2}</p>}
+
                     </div>
                   </div>
                 )
@@ -479,8 +492,9 @@ export default function CategoriesPage() {
                     const cat = categories.find(c => (byProject ? c.id : c.name.toLowerCase()) === groupFor(task))
                     const cls = getCategoryClasses(cat?.color ?? 'sky')
                     return (
-                      <div key={task.id} className={`flex items-center gap-2 p-2 skeu-card border-l-4 ${cls.bg.replace('bg-', 'border-l-')}`}>
-                        <ClassicIcon name={categoryIconName(cat ?? { name: task.category })} size={16} alt={task.category} />
+                      <div key={task.id} className={`relative [&_a[target]]:relative [&_a[target]]:z-10 [&_summary]:relative [&_summary]:z-10 flex items-center gap-2 p-2 skeu-card border-l-4 ${cls.bg.replace('bg-', 'border-l-')}`}>
+                        <OpenTask task={task} />
+                        {cat ? <GroupIcon group={cat} icons={icons} size={16} /> : <ClassicIcon name={categoryIconName({ name: task.category })} size={16} alt={task.category} />}
                         <p className="text-xs font-bold text-slate-700 flex-1 truncate"><TaskText text={task.name} /></p>
                       </div>
                     )

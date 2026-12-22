@@ -4,11 +4,13 @@ import { useState, useEffect, useCallback, useRef, useMemo } from "react"
 import { CheckCircle, Circle, Trash2, Calendar, Plus, Filter, RefreshCw, Loader2, List, LayoutGrid, CalendarDays, ChevronLeft, ChevronRight, CalendarClock, Pencil, X, AlertTriangle } from "@/lib/icons"
 import Link from "next/link"
 import { projectGroups, projectKey } from "@/lib/utils/projectGroups"
+import { GroupIcon, useProjectIcons } from "@/components/project-icon"
+import { projectLabel } from "@/lib/ai/projectIcons"
 import { TaskText } from "@/components/task-text"
 import { AppLayout } from "@/components/app-layout"
 import { useOverwhelmedStore, type DemandType } from "@/lib/store/overwhelmedStore"
 import { useCategoryStore, getCategoryClasses } from "@/lib/store/categoryStore"
-import { ClassicIcon, categoryIconName } from "@/lib/classic-icons"
+import { ClassicIcon } from "@/lib/classic-icons"
 import { getTasks, updateTask, completeRecurringTask, isLocalMode, type TaskStep } from "@/lib/data/tasks"
 import { deadlineStatus, dateKey, toInputDt, formatDate, formatTime, difficultyDots } from "@/lib/utils/taskUtils"
 import { nextTodoist, parseRepeat } from "@/lib/utils/todoistRepeat"
@@ -132,6 +134,15 @@ export default function TasksPage() {
         priority: t.priority as Task['priority'], recurring: t.recurring as Task['recurring'],
         done: Boolean(t.done), snoozedUntil: t.snoozedUntil ?? undefined,
       }))
+      const url = new URL(window.location.href)
+      const edit = url.searchParams.get('edit')
+      if (edit) {
+        const selected = rows.find(t => t.id === edit && t.status !== 'archived')
+        if (selected) setEditingTask(selected)
+        else setError('This task is no longer available.')
+        url.searchParams.delete('edit')
+        window.history.replaceState(null, '', url.href)
+      }
       setTasks(rows.filter(t => t.status !== 'archived'))
       setRemoved(rows.filter(t => t.status === 'archived'))
       computeAndTransition(getTaskSignals(data))
@@ -394,6 +405,7 @@ export default function TasksPage() {
   const grouped: { cat: typeof categories[0]; tasks: Task[] }[] = []
   const byProject = sort === 'project' || (view === 'board' && sort !== 'category' && tasks.some(t => t.details?.project))
   const groups = byProject ? projectGroups(visible) : categories
+  const icons = useProjectIcons(byProject ? groups : [])
   groups.forEach(cat => {
     const catTasks = visible.filter(t => byProject ? projectKey(t) === cat.id :
       (t.category || 'Personal').toLowerCase() === cat.name.toLowerCase() || t.category === cat.id
@@ -446,7 +458,10 @@ export default function TasksPage() {
     return (
       <div
         key={task.id}
-        className={`flex items-start gap-3 rounded-xl p-3 border-l-4 ${cls.bg.replace('bg-', 'border-l-')} ${task.done ? 'opacity-50' : task.snoozedUntil && task.snoozedUntil > (now || Date.now()) ? 'opacity-60 border-l-violet-300' : ''} skeu-card border-none border-l-4 shadow-sm anim-fade-in-left`}
+        onClick={event => {
+          if (!(event.target as Element).closest('a,button,input,textarea,select,summary,label,[role="button"]') && !window.getSelection()?.toString()) setEditingTask(task)
+        }}
+        className={`cursor-pointer flex items-start gap-3 rounded-xl p-3 border-l-4 ${cls.bg.replace('bg-', 'border-l-')} ${task.done ? 'opacity-50' : task.snoozedUntil && task.snoozedUntil > (now || Date.now()) ? 'opacity-60 border-l-violet-300' : ''} skeu-card border-none border-l-4 shadow-sm anim-fade-in-left`}
       >
         <button aria-label={`${task.done ? 'Reopen' : 'Complete'} ${task.name}`} onClick={() => toggle(task.id)} className="shrink-0 mt-0.5">
           {task.done ? <CheckCircle className="w-5 h-5 text-emerald-400" /> : <Circle className="w-5 h-5 text-slate-400 hover:text-sky-500" />}
@@ -524,7 +539,10 @@ export default function TasksPage() {
     )
     const cls = getCategoryClasses(cat?.color ?? 'sky')
     return (
-      <div key={task.id} className={`skeu-card p-2.5 border-l-4 ${cls.bg.replace('bg-', 'border-l-')} ${task.done ? 'opacity-50' : ''}`}>
+      <div key={task.id} onClick={event => {
+          if (!(event.target as Element).closest('a,button,input,textarea,select,summary,label,[role="button"]') && !window.getSelection()?.toString()) setEditingTask(task)
+        }}
+        className={`cursor-pointer skeu-card p-2.5 border-l-4 ${cls.bg.replace('bg-', 'border-l-')} ${task.done ? 'opacity-50' : ''}`}>
         <div className="flex items-start gap-1.5">
           <button aria-label={`${task.done ? 'Reopen' : 'Complete'} ${task.name}`} onClick={() => toggle(task.id)} className="shrink-0 mt-0.5">
             {task.done ? <CheckCircle className="w-3.5 h-3.5 text-emerald-400" /> : <Circle className="w-3.5 h-3.5 text-slate-400" />}
@@ -856,8 +874,8 @@ export default function TasksPage() {
               return (
                 <div key={cat.id} className="glass-panel overflow-hidden">
                   <div className={`px-4 py-2.5 flex items-center gap-2 border-b border-sky-100/50 ${cls.bg}`}>
-                    <ClassicIcon name={categoryIconName(cat)} size={18} alt={cat.name} />
-                    <span className={`font-black text-sm ${cls.text}`}>{cat.name}</span>
+                    <GroupIcon group={cat} icons={icons} size={20} />
+                    <span className={`font-black text-sm ${cls.text}`}>{byProject ? projectLabel(cat.name) : cat.name}</span>
                     <span className="text-xs text-slate-400 font-bold ml-auto">{catTasks.length} task{catTasks.length !== 1 ? 's' : ''}</span>
                   </div>
                   <div className="p-3 space-y-2">
@@ -879,8 +897,8 @@ export default function TasksPage() {
               return (
                 <div key={cat.id} className="w-52 flex-shrink-0 glass-panel overflow-hidden">
                   <div className={`px-3 py-2 flex items-center gap-2 border-b border-sky-100/50 ${cls.bg}`}>
-                    <ClassicIcon name={categoryIconName(cat)} size={16} alt={cat.name} />
-                    <span className={`font-black text-xs ${cls.text}`}>{cat.name}</span>
+                    <GroupIcon group={cat} icons={icons} size={20} />
+                    <span className={`font-black text-xs ${cls.text}`}>{byProject ? projectLabel(cat.name) : cat.name}</span>
                     <span className="ml-auto text-xs text-slate-400 font-bold">{catTasks.length}</span>
                   </div>
                   <div className="p-2 space-y-2 max-h-[65vh] overflow-y-auto">
