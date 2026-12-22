@@ -31,3 +31,7 @@ Pass the original Todoist repeat text in `repeat_rule`. Preview and import deriv
 Refresh the connector tools. Match active tasks by Todoist ID, then call `preview_todoist_sync` with `time_zone` (an IANA name) and `schedules` (1–50 entries). Each entry needs `todoist_id`, raw Todoist `due_date` and the exact LoadLight `expected_start` from list_tasks. Use null for an absent schedule only after verifying absence. Offset times convert once to the chosen local clock. Floating times and calendar dates stay as entered. LoadLight encodes local clock values with a UTC suffix.
 
 With approval, send only ready entries unchanged to `sync_todoist_tasks`. Review conflicts by reading both sources again. The operation only updates start_date. It skips missing or inactive tasks, rejects duplicate IDs, and keeps recurring anchors when the incoming date is empty. It never writes to Todoist.
+
+## Task reminders
+
+Refresh the tools in ChatGPT or Dot. Use `reminder_minutes` on add_task or set_task_reminder with the active task UUID. Set 1–10,080 minutes before timed starts and deadlines, 0 for off, or null for device defaults. Check list_tasks for the saved override. Reminders require a registered device.

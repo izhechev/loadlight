@@ -5,11 +5,12 @@ import { hierarchy, type Item } from '@/lib/data/organization'
 import type { Task } from '@/lib/data/tasks'
 import { recurringLabel } from '@/lib/utils/recurrence'
 import { formatDate, formatTime } from '@/lib/utils/taskUtils'
+import { reminderLabel } from '@/lib/utils/reminders'
 import { TaskText } from './task-text'
 
 type DetailTask = Item & Partial<Pick<Task, 'category' | 'startDate' | 'deadline' | 'recurring' |
   'recurringHours' | 'recurringDays' | 'notes' | 'priority' | 'demandType' | 'estimatedMinutes' |
-  'actualMinutes' | 'steps'>>
+  'actualMinutes' | 'steps' | 'reminderMinutes'>>
 
 function dateLabel(value?: string | null) {
   return value && [formatDate(value), value.slice(0, 4), formatTime(value)].filter(Boolean).join(' ')
@@ -37,6 +38,7 @@ export function TaskDetails({ task, tasks, close, edit }: {
     ['Labels', task.details?.labels?.join(', ')],
     ['Scheduled', dateLabel(task.startDate)],
     ['Deadline', dateLabel(task.deadline) || 'No deadline'],
+    ['Reminder', reminderLabel(task.reminderMinutes)],
     ['Repeats', task.details?.repeat_rule || recurringLabel(task)],
     ['Priority', task.priority && 'P' + task.priority],
     ['Estimate', task.estimatedMinutes && task.estimatedMinutes + ' min'],

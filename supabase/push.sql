@@ -1,4 +1,5 @@
 begin;
+alter table public.tasks add column if not exists reminder_minutes integer check (reminder_minutes between 0 and 10080);
 create extension if not exists pg_cron;
 create extension if not exists pg_net;
 create schema if not exists loadlight_private;
@@ -8,8 +9,10 @@ create table if not exists loadlight_private.devices (
  endpoint text unique not null,
  keys jsonb not null,
  zone text not null,
- minutes int not null check(minutes in (5,10,15,30,60,120,1440))
+ minutes int not null
 );
+alter table loadlight_private.devices drop constraint if exists devices_minutes_check;
+alter table loadlight_private.devices add constraint devices_minutes_check check(minutes between 1 and 10080);
 create table if not exists loadlight_private.deliveries (
  device uuid references loadlight_private.devices on delete cascade,
  task uuid references public.tasks on delete cascade,
@@ -66,7 +69,7 @@ left join loadlight_private.deliveries s on s.device=d.id and s.task=t.id and s.
 where t.status='active' and not t.inbox and (t.snoozed_until is null or t.snoozed_until<=now())
  and (e.due at time zone 'UTC')::time not in ('00:00','23:59:59.999')
  and (e.due at time zone 'UTC') at time zone d.zone > now()
- and (e.due at time zone 'UTC') at time zone d.zone <= now()+make_interval(mins=>d.minutes)
+ and (e.due at time zone 'UTC') at time zone d.zone <= now()+make_interval(mins=>coalesce(t.reminder_minutes,d.minutes))
  and (s.device is null or s.retry<=now());
 revoke all on loadlight_private.due_push from public,anon,authenticated;
 

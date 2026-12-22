@@ -59,6 +59,7 @@ export interface Task {
   deadline?: string | null
   startDate?: string | null
   estimatedMinutes?: number | null
+  reminderMinutes?: number | null
   actualMinutes?: number | null
   inbox?: boolean
   notes: string
@@ -579,6 +580,7 @@ function dbRowToTask(row: any): Task {
     deadline:         fromDbDeadline(row.deadline),
     startDate:        row.start_date ?? null,
     estimatedMinutes: row.estimated_minutes ?? null,
+    reminderMinutes: row.reminder_minutes ?? null,
     actualMinutes:    row.actual_minutes ?? null,
     inbox:            row.inbox ?? false,
     notes:            row.notes ?? '',
@@ -625,6 +627,7 @@ function taskToDbRow(task: Partial<Task>): Record<string, unknown> {
   if (task.deadline         !== undefined) row.deadline          = toUtcTs(task.deadline, true)
   if (task.startDate        !== undefined) row.start_date        = toUtcTs(task.startDate)
   if (task.estimatedMinutes !== undefined) row.estimated_minutes = task.estimatedMinutes
+  if (task.reminderMinutes !== undefined) row.reminder_minutes = task.reminderMinutes
   if (task.actualMinutes    !== undefined) row.actual_minutes    = task.actualMinutes
   if (task.inbox            !== undefined) row.inbox             = task.inbox
   if (task.notes            !== undefined) row.notes             = task.notes

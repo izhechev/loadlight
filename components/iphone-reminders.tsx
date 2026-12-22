@@ -4,7 +4,8 @@ import { useEffect, useState } from 'react'
 import { createClient } from '@/lib/supabase/client'
 import { isLocalMode } from '@/lib/data/tasks'
 
-const times = [5, 10, 15, 30, 60, 120, 1440]
+import { ReminderField } from './reminder-field'
+import { validReminder } from '@/lib/utils/reminders'
 
 async function device(action: string, sub: PushSubscription, lead?: number) {
   const { data, error } = await createClient().rpc('ll_device', {
@@ -172,30 +173,9 @@ export function IPhoneReminders() {
       </p>
       {setup && (
         <>
-          <label className="block font-bold">
-            Remind me
-            <select
-              className="block mt-2 p-2 w-full bg-white rounded border text-base"
-              disabled={busy}
-              value={minutes}
-              onChange={(e) => setMinutes(Number(e.target.value))}
-            >
-              {times.map((n) => (
-                <option key={n} value={n}>
-                  {n === 1440
-                    ? '1 day'
-                    : n >= 60
-                      ? n === 60
-                        ? '1 hour'
-                        : '2 hours'
-                      : n + ' minutes'}{' '}
-                  before
-                </option>
-              ))}
-            </select>
-          </label>
+          <ReminderField device disabled={busy} value={minutes} onChange={n => setMinutes(n ?? 15)} />
           <div className="flex flex-wrap gap-2">
-            {saved !== minutes && (
+            {saved !== minutes && validReminder(minutes) && (
               <button
                 className="glow-button px-4 py-3"
                 disabled={busy}

@@ -4,6 +4,8 @@
 import { useRef, useState } from "react"
 import { useRouter } from "next/navigation"
 import { Brain, Loader2, CheckCircle, Trash2, Plus, ArrowLeft, Zap, AlertTriangle, RefreshCw, Flag, StickyNote } from "@/lib/icons"
+import { ReminderField } from "@/components/reminder-field"
+import { validReminder } from "@/lib/utils/reminders"
 import { AppLayout } from "@/components/app-layout"
 import { useCategoryStore, getCategoryClasses } from "@/lib/store/categoryStore"
 import { ClassicIcon, categoryIconName } from "@/lib/classic-icons"
@@ -81,7 +83,7 @@ function storedDate(value: string | null): string | null {
   return `${value.replace(' ', 'T').slice(0, 16)}Z`
 }
 
-type ExtractedTask = TaskPreview & { details?: Details }
+type ExtractedTask = TaskPreview & { details?: Details; reminderMinutes?: number | null }
 type DemandType = ExtractedTask['demand_type']
 
 const DEMAND_TYPES: DemandType[] = ['cognitive', 'emotional', 'creative', 'routine', 'physical']
@@ -287,6 +289,7 @@ export default function AddTaskPage() {
         priority: draft.priority,
         deadline: storedDate(draft.deadline),
         startDate: storedDate(draft.start_date),
+        reminderMinutes: draft.reminderMinutes,
         estimatedMinutes: draft.estimated_minutes,
         notes: draft.notes,
         status: 'active',
@@ -311,7 +314,7 @@ export default function AddTaskPage() {
   }
 
   async function confirm() {
-    if (savingRef.current || !preview?.length || preview.some(task => !task.name.trim())) return
+    if (savingRef.current || !preview?.length || preview.some(task => !task.name.trim() || !validReminder(task.reminderMinutes))) return
 
     // The app stores the selected wall-clock time in the UTC fields.
     const now = new Date()
@@ -506,6 +509,7 @@ export default function AddTaskPage() {
 
                       <details>
                         <summary className="cursor-pointer text-sm font-bold text-sky-900 py-2">Project, section, labels and parent task</summary>
+                        <ReminderField value={task.reminderMinutes} onChange={reminderMinutes => updateDraft(i, { reminderMinutes })} />
                         <TaskFields tasks={parents} entries={entries} value={task.details} onChange={details => updateDraft(i, { details })} />
                       </details>
                       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
@@ -674,7 +678,7 @@ export default function AddTaskPage() {
                   </div>
                 ) : (
                   <>
-                    <button disabled={saving || !preview.length || preview.some(task => !task.name.trim())} onClick={confirm} className="glow-button font-black px-6 py-2.5 text-sm flex items-center gap-2">
+                    <button disabled={saving || !preview.length || preview.some(task => !task.name.trim() || !validReminder(task.reminderMinutes))} onClick={confirm} className="glow-button font-black px-6 py-2.5 text-sm flex items-center gap-2">
                       <Plus className="w-4 h-4" /> {saving ? 'Saving…' : `Save ${preview.length} Task${preview.length === 1 ? '' : 's'}`}
                     </button>
                     <button disabled={saving} onClick={() => { setPreview(null); setInput(''); setError(null) }} className="vista-btn-secondary font-bold text-sm" style={{ padding: '8px 16px' }}>

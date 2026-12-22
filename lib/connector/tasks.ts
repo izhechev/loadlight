@@ -8,7 +8,10 @@ const date = z
   )
 const source = z.string().regex(/^[A-Za-z0-9_-]{1,100}$/)
 const text = z.string().max(512)
+const reminder = z.number().int().min(0).max(10080).nullable()
+  .describe('Minutes before timed starts and deadlines. 1–10080 for custom, 0 for off, null to restore the device default.')
 const fields = {
+  reminder_minutes: reminder.optional(),
   name: z.string().trim().min(1).max(500),
   start_date: date
     .optional()
@@ -104,6 +107,10 @@ export const tools = {
   sync_todoist_tasks: {
     description: 'After explicit approval, apply only ready schedules from preview_todoist_sync with identical inputs. Changes active LoadLight start dates only. Never changes deadlines, completion history, recurrence or Todoist.',
     schema: schedules,
+  },
+  set_task_reminder: {
+    description: 'Set, disable or reset the reminder for one active task when requested. Use the exact ID from list_tasks. Includes future repeats. Requires enabled iPhone reminders and a timed start or deadline. Does not change the schedule or device default.',
+    schema: z.strictObject({ id: z.uuid(), reminder_minutes: reminder }),
   },
 }
 export type Op = keyof typeof tools

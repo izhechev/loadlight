@@ -80,6 +80,7 @@ commit;
 alter table public.tasks add column if not exists steps jsonb not null default '[]'::jsonb;
 
 -- Complete one occurrence and create the next in the same transaction.
+alter table public.tasks add column if not exists reminder_minutes integer check (reminder_minutes between 0 and 10080);
 create or replace function public.complete_recurring_task(task_id uuid, next_deadline timestamptz)
 returns void
 language plpgsql
@@ -102,9 +103,9 @@ begin
       and status <> 'archived' and deadline = next_deadline
   ) then
     insert into public.tasks (user_id, name, category, life_domain, demand_type, difficulty, priority,
-      deadline, estimated_minutes, notes, recurring, recurring_hours, recurring_days, steps)
+      deadline, reminder_minutes, estimated_minutes, notes, recurring, recurring_hours, recurring_days, steps)
     values (original.user_id, original.name, original.category, original.life_domain, original.demand_type,
-      original.difficulty, original.priority, next_deadline, original.estimated_minutes, original.notes,
+      original.difficulty, original.priority, next_deadline, original.reminder_minutes, original.estimated_minutes, original.notes,
       original.recurring, original.recurring_hours, original.recurring_days,
       coalesce((select jsonb_agg(step || '{"done":false}'::jsonb order by position)
         from jsonb_array_elements(original.steps) with ordinality s(step, position)), '[]'::jsonb));

@@ -9,6 +9,8 @@ import { projectLabel } from "@/lib/ai/projectIcons"
 import { calendarEvent, compareTimes } from "@/lib/utils/taskOrder"
 import { TaskDetails } from "@/components/task-details"
 import { TaskText } from "@/components/task-text"
+import { ReminderField } from "@/components/reminder-field"
+import { validReminder } from "@/lib/utils/reminders"
 import { AppLayout } from "@/components/app-layout"
 import { useOverwhelmedStore, type DemandType } from "@/lib/store/overwhelmedStore"
 import { useCategoryStore, getCategoryClasses } from "@/lib/store/categoryStore"
@@ -39,6 +41,7 @@ interface Task {
   priority: 1 | 2 | 3 | 4
   notes: string
   estimated_minutes: number | null
+  reminderMinutes?: number | null
   actualMinutes?: number | null
   done: boolean
   steps?: TaskStep[]
@@ -347,6 +350,7 @@ export default function TasksPage() {
         name: edited.name, category: edited.category, demandType: edited.demand_type,
         deadline: edited.deadline, startDate: edited.start_date, priority: edited.priority,
         difficulty: edited.difficulty, estimatedMinutes: edited.estimated_minutes,
+        reminderMinutes: indexed.get(edited.id)?.reminderMinutes !== edited.reminderMinutes ? edited.reminderMinutes : undefined,
         actualMinutes: tasks.find(task => task.id === edited.id)?.actualMinutes !== edited.actualMinutes ? edited.actualMinutes : undefined,
         notes: edited.notes, recurring: edited.recurring ?? 'none', recurringHours: edited.recurring_hours,
         recurringDays: edited.recurring_days ?? null, snoozedUntil: edited.snoozedUntil ?? null,
@@ -1071,6 +1075,8 @@ export default function TasksPage() {
 
                   <TaskFields tasks={tasks} entries={catalog.entries} id={editingTask.id} value={editingTask.details}
                     onChange={details => setEditingTask({ ...editingTask, details })} />
+                  <ReminderField value={editingTask.reminderMinutes}
+                    onChange={reminderMinutes => setEditingTask({ ...editingTask, reminderMinutes })} />
                   {/* Demand type */}
                   <div className="space-y-1">
                     <label htmlFor="task-demand" className="vista-label">Demand Type</label>
@@ -1171,7 +1177,7 @@ export default function TasksPage() {
                   {error && <p role="alert" className="text-red-800">{error}</p>}
                   {/* Actions */}
                   <div className="flex gap-2 pt-1">
-                    <button disabled={!editingTask.name.trim() || (editingTask.estimated_minutes != null && editingTask.estimated_minutes < 1) ||
+                    <button disabled={!validReminder(editingTask.reminderMinutes) || !editingTask.name.trim() || (editingTask.estimated_minutes != null && editingTask.estimated_minutes < 1) ||
                       (editingTask.actualMinutes != null && (!Number.isInteger(editingTask.actualMinutes) || editingTask.actualMinutes < 1 || editingTask.actualMinutes > 10080))}
                       onClick={() => saveEdit(editingTask)} className="glow-button font-bold px-5 py-2 text-sm flex-1">Save Changes</button>
                     <button onClick={() => setEditingTask(null)}

@@ -147,3 +147,12 @@ it('saves organized and unassigned tasks together without inserting null details
   expect(await requestAt(1).json()).toMatchObject([{import_details:details},{import_details:{}}])
   expect(saved[0].details).toEqual(details)
 })
+
+it('saves custom task reminders, off, and a reset without changing the schedule', async () => {
+  for (const reminderMinutes of [37, 0, null]) {
+    fetchMock.mockResolvedValueOnce(Response.json({ id: 'one' }))
+    const index = fetchMock.mock.calls.length
+    await tasks.updateTask('one', { reminderMinutes })
+    expect(await requestAt(index).json()).toEqual({ reminder_minutes: reminderMinutes })
+  }
+})

@@ -1,4 +1,5 @@
 begin;
+alter table public.tasks add column if not exists reminder_minutes integer check (reminder_minutes between 0 and 10080);
 alter table public.tasks add column if not exists todoist_id text,
  add column if not exists import_details jsonb not null default '{}';
 create unique index if not exists tasks_todoist_source on public.tasks(user_id,todoist_id);
@@ -111,7 +112,7 @@ begin
   if uid is null then return null; end if;
   if op='list_tasks' then
     select coalesce(jsonb_agg(t),'[]') into result from (
-      select a.id,a.name,a.deadline,a.start_date,a.estimated_minutes,a.priority,a.recurring,a.recurring_days,
+      select a.id,a.name,a.deadline,a.start_date,a.reminder_minutes,a.estimated_minutes,a.priority,a.recurring,a.recurring_days,
         a.notes as description,a.todoist_id,a.import_details,p.id as parent_task_id
       from public.tasks a left join public.tasks p on p.user_id=uid and (
         p.id::text=a.import_details->>'parent_task_id' or
@@ -143,14 +144,14 @@ begin
       elsif op='preview_todoist_import' then
         outcome := 'ready';
       else
-        insert into public.tasks(user_id,name,start_date,deadline,estimated_minutes,priority,notes,recurring,recurring_days,todoist_id,import_details)
+        insert into public.tasks(user_id,name,start_date,deadline,reminder_minutes,estimated_minutes,priority,notes,recurring,recurring_days,todoist_id,import_details)
         values(uid,trim(item->>'name'),
           replace(left(item->>'start_date',16),'T',' ')::timestamp at time zone 'UTC',
           case when length(item->>'deadline')=10 then (item->>'deadline')::date + time '23:59:59.999'
             else replace(left(item->>'deadline',16),'T',' ')::timestamp end at time zone 'UTC',
-          (item->>'estimated_minutes')::int,coalesce((item->>'priority')::int,3),coalesce(item->>'description',''),
+          (item->>'reminder_minutes')::int,(item->>'estimated_minutes')::int,coalesce((item->>'priority')::int,3),coalesce(item->>'description',''),
           cadence,(item->>'recurring_days')::int,source_id,
-          (item - array['name','deadline','start_date','estimated_minutes','priority','description','recurring','recurring_days','todoist_id']) || '{"connector":true}'::jsonb)
+          (item - array['name','deadline','start_date','reminder_minutes','estimated_minutes','priority','description','recurring','recurring_days','todoist_id']) || '{"connector":true}'::jsonb)
         on conflict(user_id,todoist_id) do nothing returning id into task_id;
         outcome := case when found then 'active' else 'duplicate' end;
       end if;
@@ -164,6 +165,13 @@ begin
     return jsonb_build_object('results',result);
   elsif op in ('preview_todoist_sync','sync_todoist_tasks') then
     return loadlight_private.sync_schedules(uid,args,op='sync_todoist_tasks');
+  elsif op='set_task_reminder' then
+    if not (args ? 'reminder_minutes') or jsonb_typeof(args->'reminder_minutes') not in ('number','null')
+      then return '{"error":"Specify minutes or null"}'; end if;
+    update public.tasks set reminder_minutes=(args->>'reminder_minutes')::int
+      where user_id=uid and id=(args->>'id')::uuid and status='active'
+      returning jsonb_build_object('id',id,'reminder_minutes',reminder_minutes,'start_date',start_date,'deadline',deadline) into result;
+    return coalesce(result,'{"error":"Active task not found"}'::jsonb);
   elsif op='complete_task' then
     update public.tasks set status='completed',completed_at=now()
       where user_id=uid and id=(args->>'id')::uuid and status='active'
@@ -200,14 +208,14 @@ begin
    else coalesce(original.deadline,original.start_date) end;
  if delta is null or delta<=interval '0' then raise exception 'Invalid repeat date'; end if;
  insert into public.tasks(user_id,name,category,life_domain,demand_type,difficulty,priority,
-   start_date,deadline,estimated_minutes,notes,recurring,recurring_hours,recurring_days,steps,import_details)
+   start_date,deadline,reminder_minutes,estimated_minutes,notes,recurring,recurring_hours,recurring_days,steps,import_details)
  values(original.user_id,original.name,original.category,original.life_domain,original.demand_type,
    original.difficulty,original.priority,original.start_date+delta,
    case when original.start_date is not null and original.import_details ? 'repeat_rule'
      and (original.deadline at time zone 'UTC')::time in ('00:00','23:59:59.999')
      then original.deadline+((next_date at time zone 'UTC')::date-(original.start_date at time zone 'UTC')::date)*interval '1 day'
      else original.deadline+delta end,
-   original.estimated_minutes,original.notes,original.recurring,original.recurring_hours,original.recurring_days,
+   original.reminder_minutes,original.estimated_minutes,original.notes,original.recurring,original.recurring_hours,original.recurring_days,
    coalesce((select jsonb_agg(step || '{"done":false}'::jsonb order by position)
      from jsonb_array_elements(original.steps) with ordinality s(step,position)), '[]'::jsonb),
    original.import_details);

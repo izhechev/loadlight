@@ -38,6 +38,7 @@ it('allows authenticated tool discovery without task data', async () => {
     'import_todoist_tasks',
     'preview_todoist_sync',
     'sync_todoist_tasks',
+    'set_task_reminder',
   ])
   expect(result.tools[4].annotations.readOnlyHint).toBe(true)
   expect(result.tools[0].annotations.readOnlyHint).toBe(true)
@@ -224,4 +225,23 @@ it('requires a prior schedule and refuses unrelated writes on sync', async () =>
     await POST(req(call(name, input), true))
     expect(rpc).toHaveBeenLastCalledWith(name, 'test', input)
   }
+})
+
+it('sets custom, off and default reminders via MCP and rejects invalid leads', async () => {
+  const id = crypto.randomUUID()
+  for (const reminder_minutes of [1, 23, 10080, 0, null]) {
+    const input = { id, reminder_minutes }
+    vi.mocked(rpc).mockResolvedValueOnce(input)
+    const result = await POST(req(call('set_task_reminder', input), true))
+    expect((await result.json()).result.structuredContent).toEqual(input)
+    expect(rpc).toHaveBeenLastCalledWith('set_task_reminder', 'test', input)
+  }
+  for (const reminder_minutes of [undefined, -1, 55.5, 10081]) {
+    const result = await POST(req(call('set_task_reminder', { id, reminder_minutes }), true))
+    expect((await result.json()).result.isError).toBe(true)
+  }
+  const input = { name: 'Exam', start_date: '2027-01-03T08:30', reminder_minutes: 42 }
+  vi.mocked(rpc).mockResolvedValueOnce({ id })
+  await POST(req(call('add_task', input), true))
+  expect(rpc).toHaveBeenLastCalledWith('add_task', 'test', input)
 })
