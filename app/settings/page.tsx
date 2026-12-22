@@ -20,6 +20,7 @@ const MODES: { id: BalanceMode; icon: IconName; label: string; ratio: string; ta
 
 const BACKUP_KEYS = [
   'loadlight-tasks',
+  'loadlight-organization',
   'loadlight-categories',
   'loadlight-user',
   'loadlight-overwhelmed',

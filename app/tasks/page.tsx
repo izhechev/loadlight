@@ -13,10 +13,15 @@ import { nextRecurrenceDeadline, recurringLabel, isPastDeadline, isRecurring, lo
 import { buildSchedule, localDateStr, selectSchedulable, type DaySchedule } from "@/lib/utils/scheduling"
 import { readStoredAvailability } from "@/lib/utils/availability"
 import { getTaskSignals, getDailyWorkload, workloadDeadline, dueIn48Hours } from "@/lib/utils/workload"
+import { getCatalog, type Catalog } from "@/lib/data/tasks"
+import { hierarchy, matches, type Details, type Selection } from "@/lib/data/organization"
+import { Organizer, TaskFields, TaskLinks } from "@/components/task-organization"
 import { TaskSteps } from "@/components/task-steps"
 import { PastDeadlineModal } from "@/components/past-deadline-modal"
 
 interface Task {
+  details?: Details
+  todoistId?: string
   id: string
   name: string
   category: string
@@ -55,6 +60,8 @@ const DAY_NAMES = ['Mon','Tue','Wed','Thu','Fri','Sat','Sun']
 export default function TasksPage() {
   const { state: overwhelmedState, computeAndTransition } = useOverwhelmedStore()
   const { categories } = useCategoryStore()
+  const [catalog, setCatalog] = useState<Catalog>({ entries: [], revision: 0 })
+  const [selection, selectOrganization] = useState<Selection>({})
   const [tasks, setTasks] = useState<Task[]>([])
   const [filter, setFilter] = useState<'all' | 'active' | 'done' | 'today'>('active')
   const [showSnoozed, setShowSnoozed] = useState(false)
@@ -111,8 +118,9 @@ export default function TasksPage() {
   const reloadTasks = useCallback(async () => {
     const version = ++loadVersion.current
     try {
-      const data = await getTasks(true)
+      const [data, saved] = await Promise.all([getTasks(true), getCatalog().catch(() => null)])
       if (version !== loadVersion.current) return
+      if (saved) setCatalog(saved)
       const rows = data.map(t => ({
         ...t, category: t.category || t.lifeDomain || 'Personal',
         demand_type: t.demandType as DemandType, estimated_minutes: t.estimatedMinutes ?? null,
@@ -280,7 +288,7 @@ export default function TasksPage() {
     try {
       if (!task.done && isRecurring(task)) {
         const next = nextRecurrenceDeadline(effectiveDeadline(task) ?? task.start_date, { recurring: task.recurring, recurringDays: task.recurring_days, recurringHours: task.recurring_hours }, Date.now())
-        if (next) await completeRecurringTask(id, next, task.connectorTask)
+        if (next) await completeRecurringTask(id, next, task.connectorTask || !!Object.keys(task.details ?? {}).length)
       } else {
         await updateTask(id, {
           done: !task.done, status: task.done ? 'active' : 'completed',
@@ -309,6 +317,7 @@ export default function TasksPage() {
   async function performSave(edited: Task) {
     try {
       await updateTask(edited.id, {
+        details: edited.details === indexed.get(edited.id)?.details ? undefined : edited.details,
         name: edited.name, category: edited.category, demandType: edited.demand_type,
         deadline: edited.deadline, startDate: edited.start_date, priority: edited.priority,
         difficulty: edited.difficulty, estimatedMinutes: edited.estimated_minutes,
@@ -347,7 +356,12 @@ export default function TasksPage() {
     return deadline ? localDeadlineMs(deadline) : Infinity
   }
   const query = search.trim().toLowerCase()
+  const tree = useMemo(() => hierarchy(tasks), [tasks])
+  const indexed = new Map(tasks.map(t => [t.id, t]))
+  const links = (task: Task) => <TaskLinks task={task} parent={indexed.get(tree.parents.get(task.id) ?? '')}
+    childrenList={tree.children.get(task.id) ?? []} open={id => setEditingTask(indexed.get(id) ?? null)} toggle={toggle} />
   const visible = tasks.filter(task => {
+    if (!matches(task, selection, tree.parents.get(task.id))) return false
     if (!showSnoozed && !task.done && (task.snoozedUntil ?? 0) > (now || Date.now())) return false
     if (filter === 'active' && task.done || filter === 'done' && !task.done) return false
     if (filter === 'today' && !todayIds.has(task.id)) return false
@@ -356,7 +370,7 @@ export default function TasksPage() {
     if (due === 'today' && deadline?.slice(0, 10) !== day.today) return false
     if (due === 'overdue' && (task.done || deadlineStatus(deadline, now) !== 'overdue')) return false
     if (due === 'none' && deadline) return false
-    return !query || [task.name, task.notes, task.category, ...(task.steps ?? []).map(step => step.name)]
+    return !query || [task.name, task.notes, task.category, task.details?.project, task.details?.section, ...(task.details?.labels ?? []), ...(task.steps ?? []).map(step => step.name)]
       .some(value => value?.toLowerCase().includes(query))
   }).sort((a, b) => {
     if (a.done !== b.done) return a.done ? 1 : -1
@@ -426,6 +440,7 @@ export default function TasksPage() {
         </button>
         <div className="flex-1 min-w-0">
           <p className={`font-bold text-sm ${task.done ? 'line-through text-slate-400' : 'text-slate-800'}`}>{task.name}</p>
+          {links(task)}
           {task.notes && (
             <p className="text-xs mt-0.5 mb-1 leading-snug" style={{ color: '#5a7a9a' }}>{task.notes}</p>
           )}
@@ -509,7 +524,8 @@ export default function TasksPage() {
             <Trash2 className="w-3 h-3" />
           </button>
         </div>
-        {task.notes && (
+        {links(task)}
+          {task.notes && (
           <p className="text-[10px] mt-1 leading-snug" style={{ color: '#5a7a9a' }}>{task.notes}</p>
         )}
         <div className="flex flex-wrap gap-1 mt-1.5">
@@ -628,6 +644,7 @@ export default function TasksPage() {
             </select>
           </label>
         </div>
+        <Organizer tasks={tasks} catalog={catalog} filter={selection} setFilter={selectOrganization} />
         {filter === 'today' && <p className="text-sm font-bold">{day.minutes} min due or planned · {day.capacity} min daily target · {Math.abs(day.capacity - day.minutes)} min {day.minutes > day.capacity ? 'over target' : 'left'}</p>}
         {error && <div role="alert">{error} <button className="underline" onClick={() => { setError(''); reloadTasks() }}>Dismiss and refresh</button></div>}
         {lastRemoved && <p role="status">Removed {lastRemoved.name}. <button className="underline" onClick={() => restore(lastRemoved)}>Undo</button></p>}
@@ -1009,6 +1026,8 @@ export default function TasksPage() {
                     </div>
                   </div>
 
+                  <TaskFields tasks={tasks} entries={catalog.entries} id={editingTask.id} value={editingTask.details}
+                    onChange={details => setEditingTask({ ...editingTask, details })} />
                   {/* Demand type */}
                   <div className="space-y-1">
                     <label htmlFor="task-demand" className="vista-label">Demand Type</label>

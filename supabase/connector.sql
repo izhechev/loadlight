@@ -60,7 +60,9 @@ begin
     select coalesce(jsonb_agg(t),'[]') into result from (
       select a.id,a.name,a.deadline,a.start_date,a.estimated_minutes,a.priority,a.recurring,a.recurring_days,
         a.notes as description,a.todoist_id,a.import_details,p.id as parent_task_id
-      from public.tasks a left join public.tasks p on p.user_id=uid and p.todoist_id=a.import_details->>'parent_id'
+      from public.tasks a left join public.tasks p on p.user_id=uid and (
+        p.id::text=a.import_details->>'parent_task_id' or
+        (not (a.import_details ? 'parent_task_id') and p.todoist_id=a.import_details->>'parent_id'))
       where a.user_id=uid and a.status='active'
       order by a.deadline nulls last,a.id limit 100 offset greatest(0,(args->>'offset')::int)
     ) t;
@@ -136,7 +138,7 @@ declare original public.tasks; delta interval;
 begin
  update public.tasks set status='completed',completed_at=now()
  where id=task_id and user_id=auth.uid() and status='active' and recurring<>'none'
- and import_details->>'connector'='true' returning * into original;
+ and import_details<>'{}'::jsonb returning * into original;
  if not found then return; end if;
  delta:=next_date-coalesce(original.deadline,original.start_date);
  if delta is null or delta<=interval '0' then raise exception 'Invalid repeat date'; end if;

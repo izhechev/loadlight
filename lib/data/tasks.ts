@@ -4,6 +4,7 @@
  * When Supabase is configured, all operations hit the database.
  */
 
+import { changeDetails, changeCatalog, type Details, type Entry } from './organization'
 import { createClient } from '@/lib/supabase/client'
 import type { OverwhelmedState } from '@/lib/store/overwhelmedStore'
 import { ensureRecurringDeadline } from '@/lib/utils/recurrence'
@@ -43,6 +44,8 @@ export interface TaskStep {
 }
 
 export interface Task {
+  todoistId?: string
+  details?: Details
   connectorTask?: boolean
   steps?: TaskStep[]
   id: string
@@ -297,6 +300,10 @@ export async function addTasks(rawTasks: Omit<Task, 'id' | 'createdAt'>[]): Prom
   await ensureProfile(supabase, user.id)
 
   const rows = tasks.map(t => taskToDbRow({ ...t, userId: user.id }))
+  // Bulk inserts share one column list, so unassigned tasks need an explicit empty object.
+  if (rows.some(row => row.import_details !== undefined)) {
+    for (const row of rows) row.import_details ??= {}
+  }
   let { data, error } = await supabase.from('tasks').insert(rows).select()
   if (error && isRecurrenceSchemaMismatch(error)) {
     // Database not migrated yet — save without the new cadence rather than losing the tasks
@@ -394,7 +401,7 @@ export async function applyTaskSchedule(changes: TaskScheduleChange[], snapshot:
   notifyTasksChanged()
 }
 
-export async function completeRecurringTask(id: string, nextDeadline: string, connectorTask = false): Promise<void> {
+export async function completeRecurringTask(id: string, nextDeadline: string, preserveDetails = false): Promise<void> {
   if (isLocalMode()) {
     const tasks = lsGetTasks()
     const task = tasks.find(t => t.id === id && t.status === 'active')
@@ -409,8 +416,8 @@ export async function completeRecurringTask(id: string, nextDeadline: string, co
     })
     lsSetTasks(updated)
   } else {
-    const { error } = connectorTask ? await createClient().rpc('ll_repeat', {
-      task_id: id, next_date: toUtcTs(nextDeadline),
+    const { error } = preserveDetails ? await createClient().rpc('ll_repeat', {
+      task_id: id, next_date: toUtcTs(nextDeadline, true),
     }) : await createClient().rpc('complete_recurring_task', {
       task_id: id, next_deadline: toUtcTs(nextDeadline, true),
     })
@@ -557,6 +564,8 @@ export async function logAiCall(log: AiLogInsert): Promise<void> {
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 function dbRowToTask(row: any): Task {
   return {
+    todoistId: row.todoist_id ?? undefined,
+    details: row.import_details ?? {},
     connectorTask:    row.import_details?.connector === true,
     id:               row.id,
     steps:            row.steps ?? [],
@@ -605,6 +614,7 @@ function fromDbDeadline(deadline: string | null | undefined): string | null {
 
 function taskToDbRow(task: Partial<Task>): Record<string, unknown> {
   const row: Record<string, unknown> = {}
+  if (task.details !== undefined) row.import_details = task.details
   if (task.userId           !== undefined) row.user_id           = task.userId
   if (task.name             !== undefined) row.name              = task.name
   if (task.category         !== undefined) row.category          = task.category
@@ -634,4 +644,45 @@ function taskToDbRow(task: Partial<Task>): Record<string, unknown> {
     if (task.done) row.completed_at = new Date().toISOString()
   }
   return row
+}
+
+export type Catalog = { entries: Entry[], revision: number }
+const catalogKey = 'loadlight-organization'
+export async function getCatalog(): Promise<Catalog> {
+  const empty = { entries: [], revision: 0 }
+  if (isLocalMode()) return JSON.parse(localStorage.getItem(catalogKey) ?? 'null') ?? empty
+  const { data, error } = await createClient().from('task_organization').select('entries,revision').maybeSingle()
+  if (error) throw error
+  return data ?? empty
+}
+
+export async function manageOrganization(catalog: Catalog, entry: Entry, next: string) {
+  const entries = changeCatalog(catalog.entries, entry, next)
+  if (isLocalMode()) {
+    if ((await getCatalog()).revision !== catalog.revision) throw new Error('Refresh tasks')
+    const tasks = lsGetTasks()
+    const updated = tasks.map(t => ({ ...t, details: changeDetails(t.details ?? {}, entry, next) }))
+    localStorage.setItem(catalogKey, JSON.stringify({ entries, revision: catalog.revision + 1 }))
+    try { lsSetTasks(updated) } catch (error) {
+      localStorage.setItem(catalogKey, JSON.stringify(catalog))
+      throw error
+    }
+  } else {
+    const db = createClient()
+    const { data, error } = await db.from('tasks').select('id,import_details').order('id').range(0, 999)
+    if (error) throw error
+    while (data.length && data.length % 1000 === 0) {
+      const page = await db.from('tasks').select('id,import_details').order('id').range(data.length, data.length + 999)
+      if (page.error) throw page.error
+      data.push(...page.data)
+      if (page.data.length < 1000) break
+    }
+    const patches = data.flatMap(({ id, import_details }) => {
+      const after = changeDetails(import_details, entry, next)
+      return JSON.stringify(after) === JSON.stringify(import_details) ? [] : [{ id, before_edit: import_details, after_edit: after }]
+    })
+    const saved = await db.rpc('save_organization', { previous_revision: catalog.revision, catalog: entries, patches })
+    if (saved.error) throw saved.error
+  }
+  notifyTasksChanged()
 }

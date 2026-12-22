@@ -54,3 +54,15 @@ describe('task changes on this device', () => {
     expect(tasks[1]).toMatchObject({ deadline: next, done: false, steps, startDate: null, estimatedMinutes: 45 })
   })
 })
+
+it('renames a guest project, retains tasks on removal and rejects stale edits', async () => {
+  const { manageOrganization, getCatalog } = await import('./tasks')
+  const entry = { kind: 'project' as const, name: 'Course' }
+  await updateTask('essay', { details: { project: 'Course', section: 'Draft', labels: ['study'] } })
+  const before = await getCatalog()
+  await manageOrganization(before, entry, 'School')
+  expect((await getTasks())[0].details?.project).toBe('School')
+  await expect(manageOrganization(before, entry, '')).rejects.toThrow()
+  await manageOrganization(await getCatalog(), { ...entry, name: 'School' }, '')
+  expect((await getTasks())[0].details).toEqual({ labels: ['study'] })
+})

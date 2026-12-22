@@ -136,3 +136,14 @@ it('queries inbox items separately from active tasks', async () => {
   expect(new URL(requestAt(0).url).searchParams.get('inbox')).toBe('eq.true')
   expect(new URL(requestAt(1).url).searchParams.get('inbox')).toBe('eq.false')
 })
+
+it('saves organized and unassigned tasks together without inserting null details', async () => {
+  const draft = { name: 'Write', category: 'Study', lifeDomain: 'study', demandType: 'routine',
+    difficulty: 2, priority: 2, notes: '', status: 'active' as const, recurring: 'none' }
+  const details = { project: 'Lab', section: 'Report', labels: ['review'], parent_task_id: 'p' }
+  fetchMock.mockResolvedValueOnce(new Response(null, {status:204}))
+  fetchMock.mockResolvedValueOnce(Response.json([{...draft, id:'a',import_details:details},{...draft,id:'b',import_details:{}}]))
+  const saved = await tasks.addTasks([{...draft, details},draft])
+  expect(await requestAt(1).json()).toMatchObject([{import_details:details},{import_details:{}}])
+  expect(saved[0].details).toEqual(details)
+})

@@ -8,8 +8,10 @@ import { AppLayout } from "@/components/app-layout"
 import { useCategoryStore, getCategoryClasses } from "@/lib/store/categoryStore"
 import { ClassicIcon, categoryIconName } from "@/lib/classic-icons"
 import { useOverwhelmedStore } from "@/lib/store/overwhelmedStore"
-import { addTasks, getTasks, type Task } from "@/lib/data/tasks"
-import { extractTaskDrafts, LIFE_DOMAINS, needsTaskDetails, taskPreview, type TaskPreview as ExtractedTask } from "@/lib/ai/taskExtraction"
+import { TaskFields } from "@/components/task-organization"
+import type { Details, Entry } from "@/lib/data/organization"
+import { addTasks, getTasks, getCatalog, type Task } from "@/lib/data/tasks"
+import { extractTaskDrafts, LIFE_DOMAINS, needsTaskDetails, taskPreview, type TaskPreview } from "@/lib/ai/taskExtraction"
 import { estimateFromHistory } from "@/lib/utils/taskEstimates"
 import { TaskClarificationDialog } from "@/components/task-clarification-dialog"
 import { localDateStr } from "@/lib/utils/scheduling"
@@ -79,6 +81,7 @@ function storedDate(value: string | null): string | null {
   return `${value.replace(' ', 'T').slice(0, 16)}Z`
 }
 
+type ExtractedTask = TaskPreview & { details?: Details }
 type DemandType = ExtractedTask['demand_type']
 
 const DEMAND_TYPES: DemandType[] = ['cognitive', 'emotional', 'creative', 'routine', 'physical']
@@ -114,6 +117,8 @@ export default function AddTaskPage() {
   const [unclear, setUnclear] = useState<number[]>([])
   const [clarifying, setClarifying] = useState(false)
   const [clarificationError, setClarificationError] = useState('')
+  const [entries, setEntries] = useState<Entry[]>([])
+  const [parents, setParents] = useState<Task[]>([])
   const estimateHistory = useRef<Task[]>([])
   const [error, setError] = useState<string | null>(null)
   const [saved, setSaved] = useState(false)
@@ -226,7 +231,11 @@ export default function AddTaskPage() {
     setError(null)
     const today = localDateStr()
     const categoryNames = categories.map(category => category.name)
-    const history = getTasks(true).catch(() => [])
+    const history = getTasks(true).then(rows => {
+      setParents(rows.filter(t => t.status !== 'archived'))
+      return rows
+    }).catch(() => [])
+    void getCatalog().then(c => setEntries(c.entries)).catch(() => setEntries([]))
     try {
       const res = await fetch('/api/ai/extract', {
         method: 'POST',
@@ -270,6 +279,7 @@ export default function AddTaskPage() {
       const count = draft.recurring === 'daily' ? draft.times_per_day : 1
       return Array.from({ length: count }, (_, index) => ({
         name: count > 1 ? `${draft.name.trim()} (${index + 1}/${count})` : draft.name.trim(),
+        details: draft.details,
         category: draft.category,
         lifeDomain: draft.life_domain,
         demandType: draft.demand_type,
@@ -494,6 +504,10 @@ export default function AddTaskPage() {
                     {/* Date / time / priority / notes row */}
                     <div className="px-4 pb-3 border-t border-sky-100/50 pt-2 space-y-2">
 
+                      <details>
+                        <summary className="cursor-pointer text-sm font-bold text-sky-900 py-2">Project, section, labels and parent task</summary>
+                        <TaskFields tasks={parents} entries={entries} value={task.details} onChange={details => updateDraft(i, { details })} />
+                      </details>
                       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
                         <TaskDateField label="Due date" value={task.deadline} onChange={deadline => updateDraft(i, { deadline })} />
                         <TaskDateField label="Start date" value={task.start_date} onChange={start_date => updateDraft(i, { start_date })} />
