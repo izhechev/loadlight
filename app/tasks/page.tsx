@@ -3,6 +3,8 @@
 import { useState, useEffect, useCallback, useRef, useMemo } from "react"
 import { CheckCircle, Circle, Trash2, Calendar, Plus, Filter, RefreshCw, Loader2, List, LayoutGrid, CalendarDays, ChevronLeft, ChevronRight, CalendarClock, Pencil, X, AlertTriangle } from "@/lib/icons"
 import Link from "next/link"
+import { projectGroups, projectKey } from "@/lib/utils/projectGroups"
+import { TaskText } from "@/components/task-text"
 import { AppLayout } from "@/components/app-layout"
 import { useOverwhelmedStore, type DemandType } from "@/lib/store/overwhelmedStore"
 import { useCategoryStore, getCategoryClasses } from "@/lib/store/categoryStore"
@@ -390,8 +392,10 @@ export default function TasksPage() {
   })
 
   const grouped: { cat: typeof categories[0]; tasks: Task[] }[] = []
-  categories.forEach(cat => {
-    const catTasks = visible.filter(t =>
+  const byProject = sort === 'project' || (view === 'board' && sort !== 'category' && tasks.some(t => t.details?.project))
+  const groups = byProject ? projectGroups(visible) : categories
+  groups.forEach(cat => {
+    const catTasks = visible.filter(t => byProject ? projectKey(t) === cat.id :
       (t.category || 'Personal').toLowerCase() === cat.name.toLowerCase() || t.category === cat.id
     )
     if (catTasks.length > 0) grouped.push({ cat, tasks: catTasks })
@@ -448,10 +452,10 @@ export default function TasksPage() {
           {task.done ? <CheckCircle className="w-5 h-5 text-emerald-400" /> : <Circle className="w-5 h-5 text-slate-400 hover:text-sky-500" />}
         </button>
         <div className="flex-1 min-w-0">
-          <p className={`font-bold text-sm ${task.done ? 'line-through text-slate-400' : 'text-slate-800'}`}>{task.name}</p>
+          <p className={`font-bold text-sm ${task.done ? 'line-through text-slate-400' : 'text-slate-800'}`}><TaskText text={task.name} /></p>
           {links(task)}
           {task.notes && (
-            <p className="text-xs mt-0.5 mb-1 leading-snug" style={{ color: '#5a7a9a' }}>{task.notes}</p>
+            <p className="text-xs whitespace-pre-wrap mt-0.5 mb-1 leading-snug" style={{ color: '#5a7a9a' }}><TaskText text={task.notes} /></p>
           )}
           <div className="flex flex-wrap gap-1.5 mt-1 items-center">
             <span className={`text-[10px] px-2 py-0.5 rounded-full font-bold ${DEMAND_COLORS[task.demand_type]} border border-white/5 shadow-sm`}>{task.demand_type}</span>
@@ -525,7 +529,7 @@ export default function TasksPage() {
           <button aria-label={`${task.done ? 'Reopen' : 'Complete'} ${task.name}`} onClick={() => toggle(task.id)} className="shrink-0 mt-0.5">
             {task.done ? <CheckCircle className="w-3.5 h-3.5 text-emerald-400" /> : <Circle className="w-3.5 h-3.5 text-slate-400" />}
           </button>
-          <p className={`text-xs font-bold flex-1 leading-snug ${task.done ? 'line-through text-slate-400' : 'text-slate-800'}`}>{task.name}</p>
+          <p className={`text-xs font-bold flex-1 leading-snug ${task.done ? 'line-through text-slate-400' : 'text-slate-800'}`}><TaskText text={task.name} /></p>
           <button aria-label={`Edit ${task.name}`} onClick={() => setEditingTask(task)} className="shrink-0 text-sky-700">
             <Pencil className="w-3.5 h-3.5" />
           </button>
@@ -535,7 +539,7 @@ export default function TasksPage() {
         </div>
         {links(task)}
           {task.notes && (
-          <p className="text-[10px] mt-1 leading-snug" style={{ color: '#5a7a9a' }}>{task.notes}</p>
+          <p className="text-[10px] whitespace-pre-wrap mt-1 leading-snug" style={{ color: '#5a7a9a' }}><TaskText text={task.notes} /></p>
         )}
         <div className="flex flex-wrap gap-1 mt-1.5">
           <span className={`text-[9px] px-1.5 py-0.5 rounded-full font-bold ${DEMAND_COLORS[task.demand_type]}`}>{task.demand_type}</span>
@@ -649,11 +653,11 @@ export default function TasksPage() {
           <label>Sort by
             <select aria-label="Sort by" className="input-skeu rounded-lg px-2 py-1.5 block mt-1" value={sort} onChange={event => setSort(event.target.value)}>
               <option value="priority">Priority</option><option value="due">Deadline</option>
-              <option value="name">Name</option><option value="category">Category</option>
+              <option value="name">Name</option><option value="project">Project</option><option value="category">Category</option>
             </select>
           </label>
         </div>
-        <Organizer tasks={tasks} catalog={catalog} filter={selection} setFilter={selectOrganization} />
+        <div id="organization"><Organizer tasks={tasks} catalog={catalog} filter={selection} setFilter={selectOrganization} /></div>
         {filter === 'today' && <p className="text-sm font-bold">{day.minutes} min due or planned · {day.capacity} min daily target · {Math.abs(day.capacity - day.minutes)} min {day.minutes > day.capacity ? 'over target' : 'left'}</p>}
         {error && <div role="alert">{error} <button className="underline" onClick={() => { setError(''); reloadTasks() }}>Dismiss and refresh</button></div>}
         {lastRemoved && <p role="status">Removed {lastRemoved.name}. <button className="underline" onClick={() => restore(lastRemoved)}>Undo</button></p>}
@@ -758,7 +762,7 @@ export default function TasksPage() {
                       {section.tasks.map(item => (
                         <div key={item.id} className={`flex items-center gap-2 text-xs ${section.tone} rounded-lg px-2.5 py-1.5`}>
                           <span className="font-mono font-black shrink-0">{item.start_date.slice(11)}–{item.end_date.slice(11)}</span>
-                          <span className="font-bold truncate">{item.name}</span>
+                          <span className="font-bold truncate"><TaskText text={item.name} /></span>
                           <span className="ml-auto flex items-center gap-1.5 shrink-0">
                             <button type="button" disabled={isScheduling} onClick={() => resolveSchedule([item], true)}
                               aria-label={`Apply time for ${item.name}`}
@@ -788,7 +792,7 @@ export default function TasksPage() {
                       <p className="font-bold text-xs">Not scheduled</p>
                       <ul className="text-xs space-y-1 mt-1">
                         {pendingSchedule.unscheduled.map(item => (
-                          <li key={item.id}><strong>{item.name}</strong> · {item.reason}</li>
+                          <li key={item.id}><strong><TaskText text={item.name} /></strong> · {item.reason}</li>
                         ))}
                       </ul>
                     </div>
@@ -840,10 +844,10 @@ export default function TasksPage() {
         )}
 
         {/* ── LIST VIEW ── */}
-        {view === 'list' && sort !== 'category' && (
+        {view === 'list' && sort !== 'category' && sort !== 'project' && (
           <div className="glass-panel p-3 space-y-2">{visible.length ? visible.map(renderTaskRow) : emptyState}</div>
         )}
-        {view === 'list' && sort === 'category' && (
+        {view === 'list' && (sort === 'category' || sort === 'project') && (
           <div className="space-y-3">
             {grouped.length === 0 ? (
               <div className="glass-panel p-4">{emptyState}</div>

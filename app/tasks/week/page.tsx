@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react'
 import Link from 'next/link'
+import { TaskText } from "@/components/task-text"
 import { AppLayout } from '@/components/app-layout'
 import { ScheduleReview } from '@/components/schedule-review'
 import { applyTaskSchedule, getTasks, sameTaskSchedule, type Task, type TaskScheduleChange } from '@/lib/data/tasks'
@@ -68,7 +69,7 @@ export default function WeekPage() {
               <section className="glass-panel rounded-2xl p-4">
                 <h2 className="font-bold">Outside the plan</h2>
                 <ul className="mt-2 space-y-1 text-sm">
-                  {plan.unscheduled.map(task => <li key={task.id}><strong>{task.name}</strong> · {task.reason}</li>)}
+                  {plan.unscheduled.map(task => <li key={task.id}><strong><TaskText text={task.name} /></strong> · {task.reason}</li>)}
                 </ul>
               </section>
             )}
@@ -82,7 +83,7 @@ export default function WeekPage() {
                     {day.blocks.map(block => (
                       <li key={`${block.id}-${block.start}`} className="skeu-inset break-words rounded-xl px-3 py-2 text-sm">
                         <div>{block.start.slice(11)}–{block.end.slice(11)} · {block.fixed ? 'Scheduled' : 'Suggested'}</div>
-                        <div className="font-bold">{block.name}</div>
+                        <div className="font-bold"><TaskText text={block.name} /></div>
                         {block.conflict && <div className="text-red-800">Schedule conflict</div>}
                       </li>
                     ))}

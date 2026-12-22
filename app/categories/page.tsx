@@ -6,24 +6,13 @@ import {
   CheckCircle, LayoutGrid, CalendarDays, Calendar, ChevronLeft,
   GripVertical, AlertTriangle, Settings2,
 } from "@/lib/icons"
+import { TaskText } from "@/components/task-text"
 import { AppLayout } from "@/components/app-layout"
 import { ClassicIcon, categoryIconName, PICKABLE_ICONS, type IconName } from "@/lib/classic-icons"
 import { useCategoryStore, COLOR_OPTIONS, getCategoryClasses, type ColorKey } from "@/lib/store/categoryStore"
-import { getTasks } from "@/lib/data/tasks"
-
-interface Task {
-  id: string
-  name: string
-  category: string
-  demand_type: string
-  difficulty: number
-  deadline: string | null
-  start_date?: string | null
-  estimated_minutes: number | null
-  done: boolean
-  createdAt: number
-  recurring?: string
-}
+import { getTasks, getCatalog, type Task } from "@/lib/data/tasks"
+import { projectGroups, projectKey } from "@/lib/utils/projectGroups"
+import Link from "next/link"
 
 type BalanceMode = 'beast' | 'average' | 'chill'
 
@@ -46,13 +35,21 @@ function targetWorkPct(mode: BalanceMode) {
 
 
 export default function CategoriesPage() {
-  const { categories, addCategory, deleteCategory, resetToDefaults, reorderCategories } = useCategoryStore()
+  const { categories: original, addCategory, deleteCategory, resetToDefaults, reorderCategories } = useCategoryStore()
   const [view, setView] = useState<'manage' | 'board' | 'calendar'>('manage')
   const [isAdding, setIsAdding] = useState(false)
   const [newName, setNewName] = useState("")
   const [newIcon, setNewIcon] = useState<IconName>('default')
   const [newColor, setNewColor] = useState<ColorKey>('blue')
   const [tasks, setTasks] = useState<Task[]>([])
+  const [savedProjects, setSavedProjects] = useState<string[]>([])
+  const [grouping, setGrouping] = useState<'project' | 'category' | null>(null)
+  const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState(false)
+  const projects = projectGroups(tasks, savedProjects)
+  const byProject = grouping ? grouping === 'project' : projects.some(p => p.id !== 'unassigned')
+  const categories = byProject ? projects : original
+  const groupFor = (task: Task) => byProject ? projectKey(task) : (task.category || 'Personal').toLowerCase()
   const [expandedCat, setExpandedCat] = useState<string | null>(null)
   const [calMonth, setCalMonth] = useState(() => new Date())
   const [balanceMode, setBalanceMode] = useState<BalanceMode>('average')
@@ -60,9 +57,13 @@ export default function CategoriesPage() {
   const [dragOverId, setDragOverId] = useState<string | null>(null)
 
   useEffect(() => {
-    getTasks()
-      .then(data => setTasks(data as unknown as Task[]))
-      .catch(() => setTasks([]))
+    Promise.all([getTasks(), getCatalog().catch(() => null)])
+      .then(([data, catalog]) => {
+        setTasks(data)
+        setSavedProjects(catalog?.entries.filter(e => e.kind === 'project').map(e => e.name) ?? [])
+      })
+      .catch(() => setLoadError(true))
+      .finally(() => setLoading(false))
     try {
       const u = localStorage.getItem('loadlight-user')
       if (u) {
@@ -82,20 +83,20 @@ export default function CategoriesPage() {
 
   // ── Per-category stats ──
   const target = targetWorkPct(balanceMode)
-  const totalActiveMin = tasks.filter(t => !t.done).reduce((a, t) => a + (t.estimated_minutes ?? 30), 0)
+  const totalActiveMin = tasks.filter(t => !t.done).reduce((a, t) => a + (t.estimatedMinutes ?? 30), 0)
 
-  function catStats(catName: string) {
-    const all = tasks.filter(t => (t.category || 'Personal').toLowerCase() === catName.toLowerCase())
+  function catStats(cat: typeof categories[number]) {
+    const all = tasks.filter(t => groupFor(t) === (byProject ? cat.id : cat.name.toLowerCase()))
     const active = all.filter(t => !t.done)
     const done = all.filter(t => t.done)
-    const activeMin = active.reduce((a, t) => a + (t.estimated_minutes ?? 30), 0)
+    const activeMin = active.reduce((a, t) => a + (t.estimatedMinutes ?? 30), 0)
     const workSharePct = totalActiveMin > 0 ? Math.round(activeMin / totalActiveMin * 100) : 0
     return { all, active, done, activeMin, workSharePct }
   }
 
   // Which work-type categories together exceed the target?
   const workMin = tasks.filter(t => !t.done && isWorkCat(t.category || 'Personal'))
-    .reduce((a, t) => a + (t.estimated_minutes ?? 30), 0)
+    .reduce((a, t) => a + (t.estimatedMinutes ?? 30), 0)
   const workPct = totalActiveMin > 0 ? Math.round(workMin / totalActiveMin * 100) : 0
   const overshootPct = Math.max(0, workPct - target)
 
@@ -104,15 +105,15 @@ export default function CategoriesPage() {
   const calMonthNum = calMonth.getMonth()
   const daysInMonth = new Date(calYear, calMonthNum + 1, 0).getDate()
   const startOffset = (() => { const d = new Date(calYear, calMonthNum, 1).getDay(); return d === 0 ? 6 : d - 1 })()
-  // Calendar: use deadline if set, fall back to start_date (scheduled time)
+  // Calendar: use deadline if set, fall back to startDate (scheduled time)
   const tasksByDate = new Map<string, Task[]>()
   tasks.filter(t => !t.done).forEach(t => {
-    const dateStr = (t.deadline ?? t.start_date) as string | null | undefined
+    const dateStr = (t.deadline ?? t.startDate) as string | null | undefined
     if (!dateStr) return
     const key = dateStr.slice(0, 10)
     tasksByDate.set(key, [...(tasksByDate.get(key) ?? []), t])
   })
-  const noDeadlineTasks = tasks.filter(t => !t.done && !t.deadline && !t.start_date)
+  const noDeadlineTasks = tasks.filter(t => !t.done && !t.deadline && !t.startDate)
 
   return (
     <AppLayout>
@@ -123,17 +124,30 @@ export default function CategoriesPage() {
           <div>
             <h1 className="text-2xl font-black text-slate-800">Categories</h1>
             <p className="text-sm text-slate-500 font-bold">
-              {view === 'manage'   ? `${categories.length} categories · drag to reorder` :
+              {loading ? 'Loading groups…' : byProject ? projects.length + ' groups · ' + tasks.filter(t => !t.done).length + ' active tasks' : view === 'manage'   ? `${categories.length} categories · drag to reorder` :
                view === 'board'   ? 'Task status by category — what state is everything in?' :
                                     'Deadline view — when is it all due?'}
             </p>
           </div>
-          {view === 'manage' && (
+          {view === 'manage' && !loading && !byProject && (
             <button onClick={() => setIsAdding(!isAdding)} className="glow-button font-bold px-4 py-2 text-sm flex items-center gap-2">
               <Plus className="w-4 h-4" /> Add
             </button>
           )}
         </div>
+
+        {loadError && <p role="alert">Could not load tasks. Refresh to try again.</p>}
+        <div className="flex flex-wrap gap-2 items-center text-sm font-bold">
+          <span>Group by</span>
+          {(['project', 'category'] as const).map(mode => {
+            const active = byProject === (mode === 'project')
+            return <button key={mode} aria-pressed={active} className={`rounded-lg px-4 py-2 ${active ? 'vista-chip-active' : 'vista-chip-inactive'}`}
+              onClick={() => {setGrouping(mode); setExpandedCat(null); setIsAdding(false)}}>
+              {mode === 'project' ? 'Projects' : 'Categories'}</button>
+          })}
+          {byProject && <Link href="/tasks#organization" className="underline text-sky-900">Manage projects</Link>}
+        </div>
+        {!loading && byProject && !projects.length && <p>No projects yet. Create one in Tasks.</p>}
 
         {/* View switcher */}
         <div className="grid grid-cols-3 gap-1 glass-panel rounded-2xl p-1.5 shadow-md w-full sm:w-fit">
@@ -152,11 +166,11 @@ export default function CategoriesPage() {
         </div>
 
         {/* ── MANAGE VIEW ── */}
-        {view === 'manage' && (
+        {!loading && view === 'manage' && (
           <div className="space-y-4 max-w-2xl">
 
             {/* Balance overshoot banner */}
-            {overshootPct > 0 && totalActiveMin > 0 && (
+            {!byProject && overshootPct > 0 && totalActiveMin > 0 && (
               <div className="aero-warning rounded-2xl px-4 py-3 flex items-start gap-3 shadow-md">
                 <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 drop-shadow-sm" />
                 <div className="text-xs">
@@ -209,31 +223,31 @@ export default function CategoriesPage() {
             <div className="space-y-2">
               {categories.map((cat, i) => {
                 const colorData = getCategoryClasses(cat.color)
-                const stats = catStats(cat.name)
-                const isWork = isWorkCat(cat.name)
+                const stats = catStats(cat)
+                const isWork = !byProject && isWorkCat(cat.name)
                 const overshootCat = isWork && overshootPct > 0
                 const isDragging = draggingId === cat.id
                 const isOver = dragOverId === cat.id
                 const isExpanded = expandedCat === cat.id
                 const showBar = stats.all.length >= 5
                 const donePct = stats.all.length > 0 ? Math.round(stats.done.length / stats.all.length * 100) : 0
-                const isEmpty = stats.active.length === 0
+                const isEmpty = stats.all.length === 0
 
                 return (
                   <div
                     key={cat.id}
                     className={`anim-fade-in-left rounded-2xl transition-all duration-150 ${overshootCat ? 'aero-warning' : 'glass-panel'} ${isOver && !isDragging ? 'ring-2 ring-sky-400/60' : ''}`}
                     style={{ animationDelay: `${i * 0.03}s`, opacity: isDragging ? 0.4 : undefined }}
-                    draggable
+                    draggable={!byProject}
                     onDragStart={() => setDraggingId(cat.id)}
                     onDragEnd={() => { setDraggingId(null); setDragOverId(null) }}
-                    onDragOver={e => { e.preventDefault(); setDragOverId(cat.id) }}
+                    onDragOver={e => { if (byProject) return; e.preventDefault(); setDragOverId(cat.id) }}
                     onDrop={() => { if (draggingId && draggingId !== cat.id) reorderCategories(draggingId, cat.id); setDraggingId(null); setDragOverId(null) }}
                   >
                     {/* Card header — always visible */}
                     <div className="flex items-center gap-2 px-3 py-2.5">
                       {/* Drag handle */}
-                      <GripVertical className="w-4 h-4 text-slate-300 shrink-0 cursor-grab active:cursor-grabbing" />
+                      {!byProject && <GripVertical className="w-4 h-4 text-slate-300 shrink-0 cursor-grab active:cursor-grabbing" />}
 
                       {/* Icon + color swatch */}
                       <div className={`w-8 h-8 rounded-lg ${colorData.bg} flex items-center justify-center border border-white/50 shrink-0`}>
@@ -243,7 +257,7 @@ export default function CategoriesPage() {
                       {/* Name + stats */}
                       <div className="flex-1 min-w-0">
                         <div className="flex items-center gap-2">
-                          <span className={`font-black text-sm ${overshootCat ? 'text-orange-700' : colorData.text}`}>{cat.name}</span>
+                          <span className={`break-words min-w-0 font-black text-sm ${overshootCat ? 'text-orange-700' : colorData.text}`}>{cat.name}</span>
                           {overshootCat && (
                             <span className="text-[9px] font-black bg-orange-100 text-orange-600 px-1.5 py-0.5 rounded-full border border-orange-200 inline-flex items-center gap-0.5">
                               <ChevronUp className="w-2.5 h-2.5" />{stats.workSharePct}% work load
@@ -272,17 +286,17 @@ export default function CategoriesPage() {
 
                       {/* Expand toggle (only if has active tasks) */}
                       {stats.active.length > 0 && (
-                        <button onClick={() => setExpandedCat(isExpanded ? null : cat.id)}
+                        <button aria-label={"Show tasks in " + cat.name} aria-expanded={isExpanded} onClick={() => setExpandedCat(isExpanded ? null : cat.id)}
                           className="text-slate-400 hover:text-slate-600 transition-colors p-1">
                           {isExpanded ? <ChevronDown className="w-4 h-4" /> : <ChevronRight className="w-4 h-4" />}
                         </button>
                       )}
 
                       {/* Delete */}
-                      <button onClick={() => deleteCategory(cat.id)}
+                      {!byProject && <button aria-label={"Delete " + cat.name} onClick={() => deleteCategory(cat.id)}
                         className="w-7 h-7 flex items-center justify-center rounded-full text-slate-300 hover:text-red-500 hover:bg-red-50 transition-colors shrink-0">
                         <Trash2 className="w-3.5 h-3.5" />
-                      </button>
+                      </button>}
                     </div>
 
                     {/* Expanded task list */}
@@ -292,7 +306,12 @@ export default function CategoriesPage() {
                             {stats.active.map(t => (
                               <div key={t.id} className="flex items-center gap-2 text-xs text-slate-700 bg-white/50 px-3 py-2 rounded-xl">
                                 <CheckCircle className={`w-3.5 h-3.5 shrink-0 ${colorData.text}`} />
-                                <span className="flex-1 font-semibold truncate">{t.name}</span>
+                                <div className="min-w-0 flex-1 break-words">
+                                  <span className="font-semibold"><TaskText text={t.name} /></span>
+                                  {t.details?.section && <p className="text-slate-500">{t.details.section}</p>}
+                                  {t.notes && <details><summary className="cursor-pointer text-sky-800 py-1">Notes</summary>
+                                    <p className="whitespace-pre-wrap"><TaskText text={t.notes} /></p></details>}
+                                </div>
                                 {t.deadline && (
                                   <span className={`text-[10px] font-bold shrink-0 ${isDueWithin48h(t.deadline) ? 'text-red-500' : 'text-slate-400'}`}>
                                     {new Date(t.deadline).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}
@@ -308,20 +327,20 @@ export default function CategoriesPage() {
               })}
             </div>
 
-            <div className="pt-2 flex justify-center">
+            {!byProject && <div className="pt-2 flex justify-center">
               <button onClick={() => { if (confirm('Reset all categories to defaults?')) resetToDefaults() }}
                 className="flex items-center gap-2 text-xs text-slate-400 hover:text-slate-600 font-bold transition-colors bg-white/40 px-4 py-2 rounded-full border border-white/60 shadow-sm">
                 <RefreshCw className="w-3 h-3" /> Reset to defaults
               </button>
-            </div>
+            </div>}
           </div>
         )}
 
         {/* ── BOARD VIEW ── active / done per category column ── */}
-        {view === 'board' && (
+        {!loading && view === 'board' && (
           <div className="space-y-3">
             {/* Balance ratio bar at top */}
-            {totalActiveMin > 0 && (
+            {!byProject && totalActiveMin > 0 && (
               <div className="skeu-card px-4 py-3 flex items-center gap-3">
                 <span className="text-xs font-black text-slate-500 shrink-0">Work ratio</span>
                 <div className="flex-1 relative progress-track h-4 overflow-hidden">
@@ -338,8 +357,8 @@ export default function CategoriesPage() {
             <div className="flex gap-3 overflow-x-auto pb-3 -mx-1 px-1">
               {categories.map(cat => {
                 const cls = getCategoryClasses(cat.color)
-                const stats = catStats(cat.name)
-                const overshootCat = isWorkCat(cat.name) && overshootPct > 0
+                const stats = catStats(cat)
+                const overshootCat = !byProject && isWorkCat(cat.name) && overshootPct > 0
                 return (
                   <div key={cat.id} className={`w-52 flex-shrink-0 rounded-2xl overflow-hidden border ${overshootCat ? 'border-orange-200 bg-orange-50/40' : 'border-sky-100/40 bg-white/50'} shadow-sm`}>
                     {/* Column header */}
@@ -356,7 +375,7 @@ export default function CategoriesPage() {
                           <p className="text-[9px] font-black text-slate-400 uppercase tracking-widest px-1 pt-1">Active</p>
                           {stats.active.map(task => (
                             <div key={task.id} className={`skeu-card p-2 border-l-2 ${overshootCat ? 'border-l-orange-300' : 'border-l-sky-200'}`}>
-                              <p className="text-[10px] font-bold text-slate-700 leading-snug">{task.name}</p>
+                              <p className="text-[10px] font-bold text-slate-700 leading-snug"><TaskText text={task.name} /></p>
                               <div className="flex flex-wrap gap-1 mt-1">
                                 {task.deadline && (
                                   <span className={`text-[9px] px-1 py-0.5 rounded-full font-bold flex items-center gap-0.5 ${isDueWithin48h(task.deadline) ? 'bg-red-50 text-red-600' : 'bg-sky-50 text-slate-500'}`}>
@@ -364,7 +383,7 @@ export default function CategoriesPage() {
                                     {new Date(task.deadline).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}
                                   </span>
                                 )}
-                                {task.estimated_minutes && <span className="text-[9px] text-slate-400 font-bold">{task.estimated_minutes}m</span>}
+                                {task.estimatedMinutes && <span className="text-[9px] text-slate-400 font-bold">{task.estimatedMinutes}m</span>}
                               </div>
                             </div>
                           ))}
@@ -377,7 +396,7 @@ export default function CategoriesPage() {
                           <p className="text-[9px] font-black text-slate-400 uppercase tracking-widest px-1 pt-2">Done · {stats.done.length}</p>
                           {stats.done.slice(-3).map(task => (
                             <div key={task.id} className="p-2 bg-slate-50/60 rounded-lg border border-slate-100">
-                              <p className="text-[10px] text-slate-400 line-through leading-snug">{task.name}</p>
+                              <p className="text-[10px] text-slate-400 line-through leading-snug"><TaskText text={task.name} /></p>
                             </div>
                           ))}
                         </>
@@ -437,11 +456,11 @@ export default function CategoriesPage() {
                     <p className={`text-[11px] font-black mb-1 ${isToday ? 'text-sky-700' : isPast ? 'text-slate-300' : 'text-slate-400'}`}>{day}</p>
                     <div className="space-y-0.5">
                       {dayTasks.slice(0, 2).map(task => {
-                        const cat = categories.find(c => c.name.toLowerCase() === (task.category || 'Personal').toLowerCase())
+                        const cat = categories.find(c => (byProject ? c.id : c.name.toLowerCase()) === groupFor(task))
                         const cls = getCategoryClasses(cat?.color ?? 'sky')
                         return (
                           <div key={task.id} className={`text-[9px] px-1 py-0.5 rounded font-bold truncate ${cls.bg} ${cls.text}`} title={task.name}>
-                            {task.name}
+                            <TaskText text={task.name} />
                           </div>
                         )
                       })}
@@ -457,12 +476,12 @@ export default function CategoriesPage() {
                 <p className="text-xs font-black text-slate-400 uppercase tracking-widest mb-2">No deadline · {noDeadlineTasks.length}</p>
                 <div className="grid sm:grid-cols-2 gap-1.5">
                   {noDeadlineTasks.map(task => {
-                    const cat = categories.find(c => c.name.toLowerCase() === (task.category || 'Personal').toLowerCase())
+                    const cat = categories.find(c => (byProject ? c.id : c.name.toLowerCase()) === groupFor(task))
                     const cls = getCategoryClasses(cat?.color ?? 'sky')
                     return (
                       <div key={task.id} className={`flex items-center gap-2 p-2 skeu-card border-l-4 ${cls.bg.replace('bg-', 'border-l-')}`}>
                         <ClassicIcon name={categoryIconName(cat ?? { name: task.category })} size={16} alt={task.category} />
-                        <p className="text-xs font-bold text-slate-700 flex-1 truncate">{task.name}</p>
+                        <p className="text-xs font-bold text-slate-700 flex-1 truncate"><TaskText text={task.name} /></p>
                       </div>
                     )
                   })}

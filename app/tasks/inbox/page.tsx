@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import Link from 'next/link'
+import { TaskText } from "@/components/task-text"
 import { AppLayout } from '@/components/app-layout'
 import { TaskClarificationDialog } from '@/components/task-clarification-dialog'
 import { extractTaskDrafts, needsTaskDetails, taskPreview, type TaskPreview } from '@/lib/ai/taskExtraction'
@@ -224,7 +225,7 @@ export default function InboxPage() {
                 ? <InboxEditor task={task} onClose={() => setEditing(null)}
                   onSave={() => { setEditing(null); setMessage('Moved to Tasks.') }} />
                 : <div className="flex flex-wrap items-center justify-between gap-2">
-                  <strong>{task.name}</strong>
+                  <strong><TaskText text={task.name} /></strong>
                   <button type="button" className="vista-btn-secondary px-3 py-2 text-sm"
                     onClick={() => { setEditing(task.id); setMessage('') }}>Clarify and plan</button>
                 </div>}

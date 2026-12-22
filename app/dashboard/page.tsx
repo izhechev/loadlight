@@ -3,6 +3,7 @@
 import { useState, useEffect, useCallback, useRef, useMemo } from "react"
 import Link from "next/link"
 import { Loader2, RefreshCw, Plus, ChevronRight, CheckCircle, AlertTriangle, Lock } from "@/lib/icons"
+import { TaskText } from "@/components/task-text"
 import { AppLayout } from "@/components/app-layout"
 import { ScheduleConflicts } from "@/components/schedule-conflicts"
 import { ScheduleReview } from "@/components/schedule-review"
@@ -532,7 +533,7 @@ export default function DashboardPage() {
                   return (
                     <div key={t.id} className="flex items-center gap-3 rounded-2xl p-3 skeu-card shadow-sm">
                       <ClassicIcon name={categoryIconName(cat ?? { name: t.category })} size={18} alt={t.category} />
-                      <span className="flex-1 text-sm font-semibold truncate" style={{ color: '#1a1a1a' }}>{t.name}</span>
+                      <span className="flex-1 text-sm font-semibold truncate" style={{ color: '#1a1a1a' }}><TaskText text={t.name} /></span>
                       {dueIn48Hours(t.deadline, now) && (
                         <span className="text-xs text-red-500 font-bold shrink-0">Due soon!</span>
                       )}
