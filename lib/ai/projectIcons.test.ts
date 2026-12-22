@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { design, localDesign, motifs, projectLabel, sprites } from './projectIcons'
+import { pixelPaths, design, localDesign, motifs, projectLabel, sprites } from './projectIcons'
 
 it('matches imported projects and keeps emoji-only names legible', () => {
   expect(localDesign('🎓 University & Exams').motif).toBe('book')
@@ -18,4 +18,19 @@ it('keeps sprite pixels within a 16px grid including the dark border', () => {
 it('only accepts trusted symbols and palette names', () => {
   expect(design.safeParse(localDesign('Inbox')).success).toBe(true)
   expect(design.safeParse({ motif: '<svg>', color: 'blue', accent: 'red' }).success).toBe(false)
+})
+
+it('draws a new object independently of its fallback and ignores corrupted grids', () => {
+  const pixels = '..1111../.122223./.122223./..3223../...33.../..2332../.122223./33333333'
+  const fallback = localDesign('Hourglass')
+  const custom = design.parse({ ...fallback, pixels })
+  expect(custom.pixels).toBe(pixels)
+  expect(pixelPaths(custom)).not.toEqual(pixelPaths(fallback))
+  for (const bad of ['<script>', '2'.repeat(301), '......', pixels + '/222222222222222']) {
+    expect(design.parse({ ...fallback, pixels: bad }).pixels).toBeUndefined()
+  }
+})
+it('uses the preview palette with black borders and checkerboard shading', () => {
+  const paths = pixelPaths(localDesign('University'))
+  expect([...paths.keys()].sort()).toEqual(['000000','000080','0080ff','ffffff','ffff00'].sort())
 })

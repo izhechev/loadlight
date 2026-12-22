@@ -259,8 +259,8 @@ export default function CategoriesPage() {
                       {!byProject && <GripVertical className="w-4 h-4 text-slate-300 shrink-0 cursor-grab active:cursor-grabbing" />}
 
                       {/* Icon + color swatch */}
-                      <div className={`w-8 h-8 rounded-lg ${colorData.bg} flex items-center justify-center border border-white/50 shrink-0`}>
-                        <GroupIcon group={cat} icons={icons} size={24} />
+                      <div className={`w-8 h-8 flex items-center justify-center shrink-0 ${byProject ? '' : 'rounded-lg border border-white/50 ' + colorData.bg}`}>
+                        <GroupIcon group={cat} icons={icons} switchable={byProject} size={byProject ? 32 : 24} />
                       </div>
 
                       {/* Name + stats */}

@@ -24,20 +24,32 @@ export const sprites = {
 } as const
 
 export const tones = {
-  blue: ['aceaff','459ef4','2263bf','163978'],
-  green: ['d4ff99','84d741','399337','20522b'],
-  red: ['ffbb9b','ff6255','d52837','821d33'],
-  gold: ['fffbbb','ffcf42','e38b17','954805'],
-  purple: ['ebcffb','bc82ff','8442d0','482478'],
-  teal: ['bcfff9','3ddbd1','199caa','145069'],
-  pink: ['ffe1f5','ff85bf','d43a84','932362'],
+  blue: ['000080','0080ff'],
+  green: ['008000','00ff00'],
+  red: ['800000','ff0000'],
+  gold: ['808000','ffff00'],
+  purple: ['800080','ff00ff'],
+  teal: ['008080','00ffff'],
+  pink: ['800040','ff80c0'],
+  gray: ['808080','c0c0c0'],
+  brown: ['804000','c68140'],
 } as const
 export const motifs = Object.keys(sprites) as (keyof typeof sprites)[]
 export const colors = Object.keys(tones) as (keyof typeof tones)[]
+// The model supplies pixels, never markup. A broken drawing can still carry a valid recommendation.
+const drawing = z.string().max(209).refine(raw => {
+  const rows = raw.split('/')
+  if (rows.length < 6 || rows.length > 14 || rows.some(row => !/^[.12wk34g]{1,14}$/.test(row))) return false
+  const pixels = raw.replace(/[./]/g, '')
+  return pixels.length >= 18 && new Set(pixels).size >= 2 &&
+    rows.filter(row => /[^.]/.test(row)).length >= 6 &&
+    rows.some(row => /[^.].{4,}[^.]/.test(row)) && /[23]/.test(raw)
+})
 export const design = z.object({
   motif: z.enum(motifs),
   color: z.enum(colors),
   accent: z.enum(colors),
+  pixels: drawing.optional().catch(undefined),
 })
 export type Design = z.infer<typeof design>
 const clues: [RegExp, Design['motif'], Design['color']][] = [
@@ -66,4 +78,36 @@ export function localDesign(name: string): Design {
 
 export function projectLabel(name: string) {
   return name.replace(/^(?:\p{Extended_Pictographic}[\uFE0F\u200D\p{Extended_Pictographic}\p{Emoji_Modifier}]*\s*)+/u, '') || name
+}
+
+const classicColors: Record<Design['motif'], readonly [string, string]> = {
+  home: ['800000','ff4730'], calendar: ['800000','ff4730'], book: tones.blue,
+  music: ['000080','008080'], coin: tones.gold, case: tones.brown,
+  code: tones.gray, heart: tones.red, folder: tones.gold, leaf: tones.green,
+  moon: tones.gold, bag: tones.pink, inbox: tones.blue, star: tones.gold,
+  game: tones.gray, plane: tones.teal, camera: tones.gray, gift: tones.red,
+}
+
+export function pixelPaths({ motif, color, accent, pixels: drawing }: Design) {
+  const [base, light] = drawing ? tones[color] : classicColors[motif]
+  const pixels = new Map<number, string>()
+  const rows = (drawing ?? sprites[motif]).split('/')
+  const left = Math.floor((16 - Math.max(...rows.map(row => row.length))) / 2)
+  const top = Math.floor((16 - rows.length) / 2)
+  rows.forEach((row, y) => [...row].forEach((value, x) => {
+    if (value === '.') return
+    const pos = (top + y) * 16 + left + x
+    for (const offset of [-16,-1,1,16]) if (!pixels.has(pos + offset)) pixels.set(pos + offset, '000000')
+    const pale = base === '808000' ? 'ffff80' : base
+    const palette: Record<string, string> = {
+      '1': !drawing && motif === 'code' && y > 1 ? '00ff60' : 'ffffff',
+      '2': (x + y) % 2 ? light : pale,
+      '3': base, '4': '000000', w: 'ffffff', k: '000000',
+      g: drawing ? tones[accent][1] : motif === 'home' ? '800000' : 'ffff00',
+    }
+    pixels.set(pos, palette[value])
+  }))
+  const paths = new Map<string, string>()
+  pixels.forEach((fill, pos) => paths.set(fill, (paths.get(fill) ?? '') + 'M' + (pos % 16) + ' ' + Math.floor(pos / 16) + 'h1v1h-1z'))
+  return paths
 }
