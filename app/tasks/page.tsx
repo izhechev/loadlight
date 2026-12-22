@@ -6,6 +6,7 @@ import Link from "next/link"
 import { projectGroups, projectKey } from "@/lib/utils/projectGroups"
 import { GroupIcon, useProjectIcons } from "@/components/project-icon"
 import { projectLabel } from "@/lib/ai/projectIcons"
+import { TaskDetails } from "@/components/task-details"
 import { TaskText } from "@/components/task-text"
 import { AppLayout } from "@/components/app-layout"
 import { useOverwhelmedStore, type DemandType } from "@/lib/store/overwhelmedStore"
@@ -67,7 +68,9 @@ export default function TasksPage() {
   const { categories } = useCategoryStore()
   const [catalog, setCatalog] = useState<Catalog>({ entries: [], revision: 0 })
   const [selection, selectOrganization] = useState<Selection>({})
+  const [detailId, setDetailId] = useState<string | null>(null)
   const [tasks, setTasks] = useState<Task[]>([])
+  const detail = tasks.find(t => t.id === detailId)
   const [filter, setFilter] = useState<'all' | 'active' | 'done' | 'today'>('active')
   const [showSnoozed, setShowSnoozed] = useState(false)
   const [view, setView] = useState<'list' | 'board' | 'calendar'>('list')
@@ -381,7 +384,7 @@ export default function TasksPage() {
   const tree = useMemo(() => hierarchy(tasks), [tasks])
   const indexed = new Map(tasks.map(t => [t.id, t]))
   const links = (task: Task) => <TaskLinks task={task} parent={indexed.get(tree.parents.get(task.id) ?? '')}
-    childrenList={tree.children.get(task.id) ?? []} open={id => setEditingTask(indexed.get(id) ?? null)} toggle={toggle} />
+    childrenList={tree.children.get(task.id) ?? []} open={setDetailId} toggle={toggle} />
   const visible = tasks.filter(task => {
     if (!matches(task, selection, tree.parents.get(task.id))) return false
     if (!showSnoozed && !task.done && (task.snoozedUntil ?? 0) > (now || Date.now())) return false
@@ -459,7 +462,7 @@ export default function TasksPage() {
       <div
         key={task.id}
         onClick={event => {
-          if (!(event.target as Element).closest('a,button,input,textarea,select,summary,label,[role="button"]') && !window.getSelection()?.toString()) setEditingTask(task)
+          if (!(event.target as Element).closest('a,button,input,textarea,select,summary,label,[role="button"]') && !window.getSelection()?.toString()) setDetailId(task.id)
         }}
         className={`cursor-pointer flex items-start gap-3 rounded-xl p-3 border-l-4 ${cls.bg.replace('bg-', 'border-l-')} ${task.done ? 'opacity-50' : task.snoozedUntil && task.snoozedUntil > (now || Date.now()) ? 'opacity-60 border-l-violet-300' : ''} skeu-card border-none border-l-4 shadow-sm anim-fade-in-left`}
       >
@@ -521,6 +524,7 @@ export default function TasksPage() {
           <TaskSteps id={task.id} name={task.name} done={task.done} steps={task.steps ?? []} />
         </div>
         <div className="flex flex-col items-center gap-1.5 ml-1">
+          <button type="button" className="sr-only focus:not-sr-only" onClick={() => setDetailId(task.id)}>Open {task.name}</button>
           <button aria-label={`Edit ${task.name}`} onClick={() => setEditingTask(task)} className="text-slate-400 hover:text-sky-500 transition-colors" title="Edit">
             <Pencil className="w-4 h-4" />
           </button>
@@ -540,7 +544,7 @@ export default function TasksPage() {
     const cls = getCategoryClasses(cat?.color ?? 'sky')
     return (
       <div key={task.id} onClick={event => {
-          if (!(event.target as Element).closest('a,button,input,textarea,select,summary,label,[role="button"]') && !window.getSelection()?.toString()) setEditingTask(task)
+          if (!(event.target as Element).closest('a,button,input,textarea,select,summary,label,[role="button"]') && !window.getSelection()?.toString()) setDetailId(task.id)
         }}
         className={`cursor-pointer skeu-card p-2.5 border-l-4 ${cls.bg.replace('bg-', 'border-l-')} ${task.done ? 'opacity-50' : ''}`}>
         <div className="flex items-start gap-1.5">
@@ -548,6 +552,7 @@ export default function TasksPage() {
             {task.done ? <CheckCircle className="w-3.5 h-3.5 text-emerald-400" /> : <Circle className="w-3.5 h-3.5 text-slate-400" />}
           </button>
           <p className={`text-xs font-bold flex-1 leading-snug ${task.done ? 'line-through text-slate-400' : 'text-slate-800'}`}><TaskText text={task.name} /></p>
+          <button type="button" className="sr-only focus:not-sr-only" onClick={() => setDetailId(task.id)}>Open {task.name}</button>
           <button aria-label={`Edit ${task.name}`} onClick={() => setEditingTask(task)} className="shrink-0 text-sky-700">
             <Pencil className="w-3.5 h-3.5" />
           </button>
@@ -592,6 +597,10 @@ export default function TasksPage() {
 
   return (
     <AppLayout>
+      {detail && <TaskDetails tasks={tasks} task={{ ...detail, startDate: detail.start_date,
+        demandType: detail.demand_type, estimatedMinutes: detail.estimated_minutes,
+        recurringHours: detail.recurring_hours, recurringDays: detail.recurring_days }}
+        close={() => setDetailId(null)} edit={() => { setDetailId(null); setEditingTask(detail) }} />}
       <div className="max-w-5xl mx-auto space-y-4">
 
         {/* Header */}
@@ -954,7 +963,7 @@ export default function TasksPage() {
                         const cls = getCategoryClasses(cat?.color ?? 'sky')
                         return (
                           <button key={task.id} type="button" className={`block w-full text-left text-[9px] px-1 py-0.5 rounded font-bold truncate cursor-pointer ${cls.bg} ${cls.text} ${task.done ? 'opacity-40 line-through' : ''}`}
-                            onClick={() => setEditingTask(task)} aria-label={`Edit ${task.name}`} title={task.name}>
+                            onClick={() => setDetailId(task.id)} aria-label={`Open ${task.name}`} title={task.name}>
                             {task.name}
                           </button>
                         )

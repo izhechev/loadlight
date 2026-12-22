@@ -8,18 +8,20 @@ import {
 } from "@/lib/icons"
 import { GroupIcon, useProjectIcons } from "@/components/project-icon"
 import { projectLabel } from "@/lib/ai/projectIcons"
+import { TaskDetails } from "@/components/task-details"
 import { TaskText } from "@/components/task-text"
 import { AppLayout } from "@/components/app-layout"
 import { ClassicIcon, categoryIconName, PICKABLE_ICONS, type IconName } from "@/lib/classic-icons"
 import { useCategoryStore, COLOR_OPTIONS, getCategoryClasses, type ColorKey } from "@/lib/store/categoryStore"
 import { getTasks, getCatalog, type Task } from "@/lib/data/tasks"
 import { projectGroups, projectKey } from "@/lib/utils/projectGroups"
+import { useRouter } from "next/navigation"
 import Link from "next/link"
 
-function OpenTask({ task }: { task: Task }) {
-  return <Link href={'/tasks?edit=' + encodeURIComponent(task.id)} prefetch={false}
+function OpenTask({ task, open }: { task: Task; open: (id: string) => void }) {
+  return <button type="button" onClick={() => open(task.id)}
     aria-label={'Open ' + task.name}
-    className="absolute inset-0 rounded-[inherit] hover:bg-sky-400/10 focus-visible:outline-2 focus-visible:outline-blue-600" />
+    className="absolute inset-0 cursor-pointer rounded-[inherit] hover:bg-sky-400/10 focus-visible:outline-2 focus-visible:outline-blue-600" />
 }
 
 type BalanceMode = 'beast' | 'average' | 'chill'
@@ -49,7 +51,10 @@ export default function CategoriesPage() {
   const [newName, setNewName] = useState("")
   const [newIcon, setNewIcon] = useState<IconName>('default')
   const [newColor, setNewColor] = useState<ColorKey>('blue')
+  const router = useRouter()
+  const [detailId, setDetailId] = useState<string | null>(null)
   const [tasks, setTasks] = useState<Task[]>([])
+  const detail = tasks.find(t => t.id === detailId)
   const [savedProjects, setSavedProjects] = useState<string[]>([])
   const [grouping, setGrouping] = useState<'project' | 'category' | null>(null)
   const [loading, setLoading] = useState(true)
@@ -126,6 +131,8 @@ export default function CategoriesPage() {
 
   return (
     <AppLayout>
+      {detail && <TaskDetails task={detail} tasks={tasks} close={() => setDetailId(null)}
+        edit={() => router.push('/tasks?edit=' + encodeURIComponent(detail.id))} />}
       <div className="max-w-5xl mx-auto space-y-5">
 
         {/* Header */}
@@ -314,7 +321,7 @@ export default function CategoriesPage() {
                           <div className="px-3 pb-3 pt-1 border-t border-white/50 space-y-1.5 mt-1">
                             {stats.active.map(t => (
                               <div key={t.id} className="relative [&_a[target]]:relative [&_a[target]]:z-10 [&_summary]:relative [&_summary]:z-10 flex items-center gap-2 text-xs text-slate-700 bg-white/50 px-3 py-2 rounded-xl">
-                                <OpenTask task={t} />
+                                <OpenTask open={setDetailId} task={t} />
                                 <CheckCircle className={`w-3.5 h-3.5 shrink-0 ${colorData.text}`} />
                                 <div className="min-w-0 flex-1 break-words">
                                   <span className="font-semibold"><TaskText text={t.name} /></span>
@@ -385,7 +392,7 @@ export default function CategoriesPage() {
                           <p className="text-[9px] font-black text-slate-400 uppercase tracking-widest px-1 pt-1">Active</p>
                           {stats.active.map(task => (
                             <div key={task.id} className={`relative [&_a[target]]:relative [&_a[target]]:z-10 [&_summary]:relative [&_summary]:z-10 skeu-card p-2 border-l-2 ${overshootCat ? 'border-l-orange-300' : 'border-l-sky-200'}`}>
-                              <OpenTask task={task} />
+                              <OpenTask open={setDetailId} task={task} />
                               <p className="text-[10px] font-bold text-slate-700 leading-snug"><TaskText text={task.name} /></p>
                               <div className="flex flex-wrap gap-1 mt-1">
                                 {task.deadline && (
@@ -407,7 +414,7 @@ export default function CategoriesPage() {
                           <p className="text-[9px] font-black text-slate-400 uppercase tracking-widest px-1 pt-2">Done · {stats.done.length}</p>
                           {stats.done.slice(-3).map(task => (
                             <div key={task.id} className="relative [&_a[target]]:relative [&_a[target]]:z-10 [&_summary]:relative [&_summary]:z-10 p-2 bg-slate-50/60 rounded-lg border border-slate-100">
-                              <OpenTask task={task} />
+                              <OpenTask open={setDetailId} task={task} />
                               <p className="text-[10px] text-slate-400 line-through leading-snug"><TaskText text={task.name} /></p>
                             </div>
                           ))}
@@ -472,7 +479,7 @@ export default function CategoriesPage() {
                         const cls = getCategoryClasses(cat?.color ?? 'sky')
                         return (
                           <div key={task.id} className={`relative [&_a[target]]:relative [&_a[target]]:z-10 [&_summary]:relative [&_summary]:z-10 text-[10px] px-1 py-1.5 rounded font-bold truncate ${cls.bg} ${cls.text}`} title={task.name}>
-                            <OpenTask task={task} />
+                            <OpenTask open={setDetailId} task={task} />
                             <TaskText text={task.name} />
                           </div>
                         )
@@ -493,7 +500,7 @@ export default function CategoriesPage() {
                     const cls = getCategoryClasses(cat?.color ?? 'sky')
                     return (
                       <div key={task.id} className={`relative [&_a[target]]:relative [&_a[target]]:z-10 [&_summary]:relative [&_summary]:z-10 flex items-center gap-2 p-2 skeu-card border-l-4 ${cls.bg.replace('bg-', 'border-l-')}`}>
-                        <OpenTask task={task} />
+                        <OpenTask open={setDetailId} task={task} />
                         {cat ? <GroupIcon group={cat} icons={icons} size={16} /> : <ClassicIcon name={categoryIconName({ name: task.category })} size={16} alt={task.category} />}
                         <p className="text-xs font-bold text-slate-700 flex-1 truncate"><TaskText text={task.name} /></p>
                       </div>
