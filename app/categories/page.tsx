@@ -8,6 +8,8 @@ import {
 } from "@/lib/icons"
 import { GroupIcon, useProjectIcons } from "@/components/project-icon"
 import { projectLabel } from "@/lib/ai/projectIcons"
+import { calendarEvent, compareTimes } from "@/lib/utils/taskOrder"
+import { formatTime, formatDate } from "@/lib/utils/taskUtils"
 import { TaskDetails } from "@/components/task-details"
 import { TaskText } from "@/components/task-text"
 import { AppLayout } from "@/components/app-layout"
@@ -101,7 +103,7 @@ export default function CategoriesPage() {
 
   function catStats(cat: typeof categories[number]) {
     const all = tasks.filter(t => groupFor(t) === (byProject ? cat.id : cat.name.toLowerCase()))
-    const active = all.filter(t => !t.done)
+    const active = all.filter(t => !t.done).sort((a, b) => compareTimes(a.startDate ?? a.deadline, b.startDate ?? b.deadline))
     const done = all.filter(t => t.done)
     const activeMin = active.reduce((a, t) => a + (t.estimatedMinutes ?? 30), 0)
     const workSharePct = totalActiveMin > 0 ? Math.round(activeMin / totalActiveMin * 100) : 0
@@ -119,14 +121,15 @@ export default function CategoriesPage() {
   const calMonthNum = calMonth.getMonth()
   const daysInMonth = new Date(calYear, calMonthNum + 1, 0).getDate()
   const startOffset = (() => { const d = new Date(calYear, calMonthNum, 1).getDay(); return d === 0 ? 6 : d - 1 })()
-  // Calendar: use deadline if set, fall back to startDate (scheduled time)
+  const eventFor = (task: Task, day: string) => calendarEvent(day, task.startDate, task.deadline)
   const tasksByDate = new Map<string, Task[]>()
   tasks.filter(t => !t.done).forEach(t => {
-    const dateStr = (t.deadline ?? t.startDate) as string | null | undefined
-    if (!dateStr) return
-    const key = dateStr.slice(0, 10)
-    tasksByDate.set(key, [...(tasksByDate.get(key) ?? []), t])
+    for (const key of new Set([t.startDate?.slice(0, 10), t.deadline?.slice(0, 10)])) {
+      if (key) tasksByDate.set(key, [...(tasksByDate.get(key) ?? []), t])
+    }
   })
+  tasksByDate.forEach((items, day) => items.sort((a, b) =>
+    compareTimes(eventFor(a, day).value, eventFor(b, day).value)))
   const noDeadlineTasks = tasks.filter(t => !t.done && !t.deadline && !t.startDate)
 
   return (
@@ -395,10 +398,11 @@ export default function CategoriesPage() {
                               <OpenTask open={setDetailId} task={task} />
                               <p className="text-[10px] font-bold text-slate-700 leading-snug"><TaskText text={task.name} /></p>
                               <div className="flex flex-wrap gap-1 mt-1">
+                                {task.startDate && <span className="text-[10px] font-bold">Planned {formatDate(task.startDate)} {formatTime(task.startDate)}</span>}
                                 {task.deadline && (
                                   <span className={`text-[9px] px-1 py-0.5 rounded-full font-bold flex items-center gap-0.5 ${isDueWithin48h(task.deadline) ? 'bg-red-50 text-red-600' : 'bg-sky-50 text-slate-500'}`}>
                                     <Calendar className="w-2 h-2" />
-                                    {new Date(task.deadline).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}
+                                    Due {formatDate(task.deadline)} {formatTime(task.deadline)}
                                   </span>
                                 )}
                                 {task.estimatedMinutes && <span className="text-[9px] text-slate-400 font-bold">{task.estimatedMinutes}m</span>}
@@ -480,7 +484,7 @@ export default function CategoriesPage() {
                         return (
                           <div key={task.id} className={`relative [&_a[target]]:relative [&_a[target]]:z-10 [&_summary]:relative [&_summary]:z-10 text-[10px] px-1 py-1.5 rounded font-bold truncate ${cls.bg} ${cls.text}`} title={task.name}>
                             <OpenTask open={setDetailId} task={task} />
-                            <TaskText text={task.name} />
+                            {eventFor(task, dateKey).label}<TaskText text={task.name} />
                           </div>
                         )
                       })}

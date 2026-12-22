@@ -6,6 +6,7 @@ import Link from "next/link"
 import { projectGroups, projectKey } from "@/lib/utils/projectGroups"
 import { GroupIcon, useProjectIcons } from "@/components/project-icon"
 import { projectLabel } from "@/lib/ai/projectIcons"
+import { calendarEvent, compareTimes } from "@/lib/utils/taskOrder"
 import { TaskDetails } from "@/components/task-details"
 import { TaskText } from "@/components/task-text"
 import { AppLayout } from "@/components/app-layout"
@@ -15,7 +16,7 @@ import { ClassicIcon } from "@/lib/classic-icons"
 import { getTasks, updateTask, completeRecurringTask, isLocalMode, type TaskStep } from "@/lib/data/tasks"
 import { deadlineStatus, dateKey, toInputDt, formatDate, formatTime, difficultyDots } from "@/lib/utils/taskUtils"
 import { nextTodoist, parseRepeat } from "@/lib/utils/todoistRepeat"
-import { nextRecurrenceDeadline, recurringLabel, isPastDeadline, isRecurring, localDeadlineMs } from "@/lib/utils/recurrence"
+import { nextRecurrenceDeadline, recurringLabel, isPastDeadline, isRecurring } from "@/lib/utils/recurrence"
 import { buildSchedule, localDateStr, selectSchedulable, type DaySchedule } from "@/lib/utils/scheduling"
 import { readStoredAvailability } from "@/lib/utils/availability"
 import { getTaskSignals, getDailyWorkload, workloadDeadline, dueIn48Hours } from "@/lib/utils/workload"
@@ -83,7 +84,7 @@ export default function TasksPage() {
   const [search, setSearch] = useState('')
   const [priority, setPriority] = useState('')
   const [due, setDue] = useState('')
-  const [sort, setSort] = useState('priority')
+  const [sort, setSort] = useState('time')
   const [balanceMode, setBalanceMode] = useState('average')
   const [removed, setRemoved] = useState<Task[]>([])
   const [lastRemoved, setLastRemoved] = useState<Task | null>(null)
@@ -376,10 +377,6 @@ export default function TasksPage() {
 
   const day = getDailyWorkload(tasks, balanceMode, now || Date.now())
   const todayIds = new Set(day.tasks.map(task => task.id))
-  function dueTime(task: Task) {
-    const deadline = effectiveDeadline(task)
-    return deadline ? localDeadlineMs(deadline) : Infinity
-  }
   const query = search.trim().toLowerCase()
   const tree = useMemo(() => hierarchy(tasks), [tasks])
   const indexed = new Map(tasks.map(t => [t.id, t]))
@@ -400,9 +397,10 @@ export default function TasksPage() {
   }).sort((a, b) => {
     if (a.done !== b.done) return a.done ? 1 : -1
     if (sort === 'name') return a.name.localeCompare(b.name)
-    const byDue = dueTime(a) - dueTime(b)
+    const byTime = compareTimes(a.start_date ?? effectiveDeadline(a), b.start_date ?? effectiveDeadline(b))
     const byPriority = (a.priority ?? 3) - (b.priority ?? 3)
-    return sort === 'due' ? byDue || byPriority : byPriority || byDue
+    if (sort === 'due') return compareTimes(effectiveDeadline(a), effectiveDeadline(b)) || byTime || byPriority
+    return sort === 'priority' ? byPriority || byTime : byTime || byPriority
   })
 
   const grouped: { cat: typeof categories[0]; tasks: Task[] }[] = []
@@ -429,7 +427,7 @@ export default function TasksPage() {
     return task.done ? task.deadline : workloadDeadline(task, now || Date.now())
   }
 
-  const todayKey = localDateStr()
+  const eventFor = (task: Task, day: string) => calendarEvent(day, task.start_date, effectiveDeadline(task))
 
   const tasksByDate = new Map<string, Task[]>()
   visible.forEach(task => {
@@ -441,10 +439,14 @@ export default function TasksPage() {
       tasksByDate.set(date, day)
     })
   })
+  if (view === 'calendar' && ['time', 'project', 'category'].includes(sort)) {
+    tasksByDate.forEach((items, day) => items.sort((a, b) =>
+      Number(a.done) - Number(b.done) || compareTimes(eventFor(a, day).value, eventFor(b, day).value)))
+  }
   const noDeadlineTasks = visible.filter(task => !task.deadline && !task.start_date)
 
   function plannedBadge(task: Task) {
-    if (!task.start_date || dateKey(task.start_date) < todayKey) return null
+    if (!task.start_date) return null
     return (
       <span className="text-[10px] px-2 py-0.5 rounded-full font-bold border bg-emerald-50 text-emerald-800 border-emerald-200">
         Planned {formatDate(task.start_date)}{formatTime(task.start_date) ? ` · ${formatTime(task.start_date)}` : ''}
@@ -679,6 +681,7 @@ export default function TasksPage() {
           </label>
           <label>Sort by
             <select aria-label="Sort by" className="input-skeu rounded-lg px-2 py-1.5 block mt-1" value={sort} onChange={event => setSort(event.target.value)}>
+              <option value="time">Scheduled time</option>
               <option value="priority">Priority</option><option value="due">Deadline</option>
               <option value="name">Name</option><option value="project">Project</option><option value="category">Category</option>
             </select>
@@ -964,7 +967,7 @@ export default function TasksPage() {
                         return (
                           <button key={task.id} type="button" className={`block w-full text-left text-[9px] px-1 py-0.5 rounded font-bold truncate cursor-pointer ${cls.bg} ${cls.text} ${task.done ? 'opacity-40 line-through' : ''}`}
                             onClick={() => setDetailId(task.id)} aria-label={`Open ${task.name}`} title={task.name}>
-                            {task.name}
+                            {eventFor(task, calDayKey).label}{task.name}
                           </button>
                         )
                       })}
