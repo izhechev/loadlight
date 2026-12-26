@@ -6,7 +6,7 @@ Connect your cloud tasks to chat. Guest lists stay in the browser.
 2. In ChatGPT's custom app or plugin builder, add an MCP server named LoadLight at `https://loadlight.vercel.app/api/mcp`. Select OAuth with dynamic client registration. If manually configuring a public client use `loadlight-chatgpt` with no secret. Only the exact ChatGPT stable callback is supported.
 3. Review the LoadLight account, select Allow access and enable the connector in chat. Your plan and workspace must support custom connectors and writes.
 
-Try “List my LoadLight tasks”, “Add 30 minutes of reading due tomorrow at 17:00 Vienna time” and “Complete the reading task I just added”. If several tasks match, identify the right one before confirming. You can also ask to remove an active task, including a repeating task. Removed tasks are archived and can be restored from Tasks → Removed tasks. Repeating tasks must be completed in LoadLight to preserve their next occurrence.
+Try “List my LoadLight tasks”, “Add 30 minutes of reading due tomorrow at 17:00 Vienna time” and “Complete the reading task I just added”. If several tasks match, identify the right one before confirming. You can also ask to remove an active task, including a repeating task. Removed tasks are archived and can be restored from Tasks → Removed tasks. Use complete_recurring_task for repeats and complete_task for one-time tasks.
 
 Access lasts up to 30 days. Revoke all grants at https://loadlight.vercel.app/connect. Disconnecting cannot erase data already shared in chat.
 
@@ -41,3 +41,9 @@ The first page of list_tasks includes daily_workload across the full active list
 ## Rescheduling in Dot
 
 Use `list_tasks` to identify one active task. Pass its UUID and copy both timestamps into `expected_start` and `expected_deadline`, including nulls. Call `reschedule_task` with only the fields the user wants changed. For example, use `"start_date":"2030-01-04T09:30"` to move the scheduled start while keeping the deadline. Use local clock values without an offset. Date-only deadlines run to the end of that day. Null clears a field. A repeating task must retain a date. A conflict requires another read and confirmation. Repeat rules and reminders stay attached. Todoist stays unchanged.
+
+## Completing a repeat in Dot
+
+Read the current occurrence with `list_tasks`. Pass its ID, both timestamps as `expected_start` and `expected_deadline` (including nulls), and the user's IANA `time_zone` to `complete_recurring_task`. The server records the completion and creates the next occurrence in one transaction. The new ID keeps the reminder, recurrence, task details and Todoist source ID. An expired repeat ends with a null next ID. No changes go to Todoist.
+
+Retry only with the same original ID. An already completed ID returns `already_completed`. Never complete a future occurrence to log a past one that was manually moved. Refresh the tools in ChatGPT after deployment.

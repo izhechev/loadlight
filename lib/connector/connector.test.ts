@@ -40,6 +40,7 @@ it('allows authenticated tool discovery without task data', async () => {
     'sync_todoist_tasks',
     'set_task_reminder',
     'reschedule_task',
+    'complete_recurring_task',
   ])
   expect(result.tools[4].annotations.readOnlyHint).toBe(true)
   expect(result.tools[0].annotations.readOnlyHint).toBe(true)
@@ -280,4 +281,21 @@ it('reschedules with original timestamps and only requested edits', async () => 
     expect((await response.json()).result.isError).toBe(true)
   }
   expect(rpc).not.toHaveBeenCalled()
+})
+
+it('calculates the next repeat on the server and stops on a replay', async () => {
+  const args = { id: crypto.randomUUID(), expected_start: '2030-01-03T22:00:00+00:00', expected_deadline: null, time_zone: 'Europe/Sofia' }
+  const current = { anchor: args.expected_start, wall_now: '2030-01-03T21:59:00Z', cadence: 'daily', snapshot: { cadence: 'daily' } }
+  vi.mocked(rpc).mockResolvedValueOnce(current).mockResolvedValueOnce({ status: 'completed' })
+  const run = async () => (await (await POST(req(call('complete_recurring_task', args), true))).json()).result.structuredContent
+  expect(await run()).toEqual({ status: 'completed' })
+  expect(rpc).toHaveBeenLastCalledWith('complete_recurring_task', 'test', {
+    ...args, snapshot: current.snapshot, next: '2030-01-04T22:00:00.000Z',
+  })
+  vi.mocked(rpc).mockResolvedValueOnce({ status: 'already_completed' })
+  expect(await run()).toEqual({ status: 'already_completed' })
+  expect(rpc).toHaveBeenLastCalledWith('read_occurrence', 'test', args)
+  vi.mocked(rpc).mockResolvedValueOnce({ ...current, rule: 'unsupported' })
+  expect((await run()).error).toMatch(/Unsupported/)
+  expect(rpc).toHaveBeenLastCalledWith('read_occurrence', 'test', args)
 })

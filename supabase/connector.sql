@@ -84,6 +84,8 @@ declare
   outcome text;
   seen text[] := '{}';
   original public.tasks%rowtype;
+  repeat_delta interval;
+  repeat_anchor timestamptz;
   new_start timestamptz;
   new_due timestamptz;
   workload_zone text;
@@ -118,7 +120,7 @@ begin
   if uid is null then return null; end if;
   if op='list_tasks' then
     select coalesce(jsonb_agg(t),'[]') into result from (
-      select a.id,a.name,a.deadline,a.start_date,a.reminder_minutes,a.estimated_minutes,a.priority,a.recurring,a.recurring_days,
+      select a.id,a.name,a.deadline,a.start_date,a.reminder_minutes,a.estimated_minutes,a.priority,a.recurring,a.recurring_days,a.recurring_hours,
         a.notes as description,a.todoist_id,a.import_details,p.id as parent_task_id
       from public.tasks a left join public.tasks p on p.user_id=uid and (
         p.id::text=a.import_details->>'parent_task_id' or
@@ -190,6 +192,54 @@ begin
     return jsonb_build_object('results',result);
   elsif op in ('preview_todoist_sync','sync_todoist_tasks') then
     return loadlight_private.sync_schedules(uid,args,op='sync_todoist_tasks');
+  elsif op in ('read_occurrence','complete_recurring_task') then
+    if not (args ?& array['expected_start','expected_deadline','time_zone'])
+      or not exists(select from pg_timezone_names where name=args->>'time_zone')
+      then return '{"error":"Provide original dates and a valid time zone."}'; end if;
+    select * into original from public.tasks where user_id=uid and id=(args->>'id')::uuid
+      and status in ('active','completed') and recurring<>'none' for update;
+    if not found then return '{"error":"Recurring occurrence not found."}'; end if;
+    if original.status='completed' then
+      return jsonb_build_object('id',original.id,'status','already_completed','completed_at',original.completed_at);
+    end if;
+    if original.start_date is distinct from (args->>'expected_start')::timestamptz
+      or original.deadline is distinct from (args->>'expected_deadline')::timestamptz
+      then return '{"error":"Schedule changed. Check the occurrence again."}'; end if;
+    repeat_anchor:=case when original.import_details ? 'repeat_rule' then coalesce(original.start_date,original.deadline)
+      else coalesce(original.deadline,original.start_date) end;
+    if repeat_anchor is null then return '{"error":"This repeat has no date."}'; end if;
+    result:=jsonb_build_object('anchor',repeat_anchor,'rule',original.import_details->>'repeat_rule',
+      'cadence',original.recurring,'days',original.recurring_days,'hours',original.recurring_hours);
+    if op='read_occurrence' then
+      return result || jsonb_build_object('snapshot',result,'wall_now',(now() at time zone (args->>'time_zone')) at time zone 'UTC');
+    end if;
+    if args->'snapshot' is distinct from result or not (args ? 'next')
+      then return '{"error":"Repeat changed. Check the occurrence again."}'; end if;
+    repeat_delta:=(args->>'next')::timestamptz-repeat_anchor;
+    if repeat_delta<=interval '0' or (repeat_delta is null and result->>'rule' is null)
+      then return '{"error":"Invalid next occurrence."}'; end if;
+    new_start:=original.start_date+repeat_delta;
+    new_due:=original.deadline+repeat_delta;
+    if original.start_date is not null and original.import_details ? 'repeat_rule'
+      and (original.deadline at time zone 'UTC')::time in ('00:00','23:59:59.999') then
+      new_due:=original.deadline+((new_start at time zone 'UTC')::date-(original.start_date at time zone 'UTC')::date)*interval '1 day';
+    end if;
+    update public.tasks set status='completed',completed_at=now(),
+      todoist_id=case when repeat_delta is null then original.todoist_id else null end
+      where id=original.id and user_id=uid;
+    if repeat_delta is not null then
+      insert into public.tasks(user_id,name,category,life_domain,demand_type,difficulty,priority,inbox,
+        start_date,deadline,reminder_minutes,estimated_minutes,notes,recurring,recurring_hours,recurring_days,steps,import_details,todoist_id)
+      values(uid,original.name,original.category,original.life_domain,original.demand_type,original.difficulty,
+        original.priority,original.inbox,new_start,new_due,original.reminder_minutes,original.estimated_minutes,
+        original.notes,original.recurring,original.recurring_hours,original.recurring_days,
+        coalesce((select jsonb_agg(step || '{"done":false}'::jsonb order by position)
+          from jsonb_array_elements(original.steps) with ordinality s(step,position)), '[]'::jsonb),
+        original.import_details,original.todoist_id)
+      returning id into task_id;
+    end if;
+    return jsonb_build_object('id',original.id,'status','completed','completed_at',now(),
+      'next_id',task_id,'next_start',new_start,'next_deadline',new_due,'reminder_minutes',original.reminder_minutes);
   elsif op='reschedule_task' then
     if not (args ?& array['expected_start','expected_deadline']) or not (args ?| array['start_date','deadline'])
       or exists (select from jsonb_each_text(args) e where e.key in ('start_date','deadline')
@@ -226,7 +276,7 @@ begin
     update public.tasks set status='completed',completed_at=now()
       where user_id=uid and id=(args->>'id')::uuid and status='active'
       and recurring='none' and recurring_days is null and recurring_hours is null returning id into task_id;
-    if task_id is null then return '{"error":"No active one-time task found. Complete recurring tasks in LoadLight."}'; end if;
+    if task_id is null then return '{"error":"No active one-time task found. Use complete_recurring_task for repeats."}'; end if;
   elsif op='delete_task' then
     update public.tasks set status='archived'
       where user_id=uid and id=(args->>'id')::uuid and status='active'

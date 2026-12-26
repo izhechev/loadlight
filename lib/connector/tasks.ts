@@ -1,3 +1,4 @@
+import { nextOccurrence } from './nextOccurrence'
 import { z } from 'zod'
 import { parseRepeat, nextTodoist } from '../utils/todoistRepeat'
 import { getDailyWorkload, type WorkloadTask } from '../utils/workload'
@@ -129,6 +130,15 @@ export const tools = {
       deadline: localDate.describe('New explicit local deadline'),
     }).refine(v => v.start_date !== undefined || v.deadline !== undefined),
   },
+  complete_recurring_task: {
+    description: 'Log one recurring occurrence as done only on request. Read list_tasks first. Copy the exact ID and both original timestamps or null. Use the user’s local time zone. Automatically schedules the next repeat and keeps reminders. Never reschedule separately or complete an already advanced occurrence for a previous day. On retry use the same original ID only. No Todoist edits.',
+    schema: z.strictObject({
+      id: z.uuid(),
+      expected_start: currentDate.describe('Original start_date from list_tasks'),
+      expected_deadline: currentDate.describe('Original deadline from list_tasks'),
+      time_zone: z.string().min(1).max(100).describe('IANA time zone, e.g. Europe/Sofia'),
+    }),
+  },
 }
 export type Op = keyof typeof tools
 export const bearer = (r: Request) =>
@@ -136,6 +146,17 @@ export const bearer = (r: Request) =>
 export async function execute(op: Op, token: string, input: unknown) {
   const args = tools[op].schema.safeParse(input)
   if (!args.success) return { error: 'Invalid task arguments' }
+  if (op === 'complete_recurring_task') {
+    const current = await rpc('read_occurrence', token, args.data)
+    if (!current || current.error || current.status === 'already_completed') return current
+    let next
+    try {
+      next = nextOccurrence(current)
+    } catch {
+      return { error: 'Unsupported recurrence. No completion recorded.' }
+    }
+    return rpc(op, token, { ...args.data, snapshot: current.snapshot, next })
+  }
   if ('tasks' in args.data) {
     const tasks = args.data.tasks.map((task) => {
       if (!task.repeat_rule) return task
