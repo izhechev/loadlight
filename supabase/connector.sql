@@ -83,6 +83,9 @@ declare
   source_id text;
   outcome text;
   seen text[] := '{}';
+  original public.tasks%rowtype;
+  new_start timestamptz;
+  new_due timestamptz;
   workload_zone text;
   workload_date date;
   candidates jsonb;
@@ -187,6 +190,31 @@ begin
     return jsonb_build_object('results',result);
   elsif op in ('preview_todoist_sync','sync_todoist_tasks') then
     return loadlight_private.sync_schedules(uid,args,op='sync_todoist_tasks');
+  elsif op='reschedule_task' then
+    if not (args ?& array['expected_start','expected_deadline']) or not (args ?| array['start_date','deadline'])
+      or exists (select from jsonb_each_text(args) e where e.key in ('start_date','deadline')
+        and e.value !~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}(T([01][0-9]|2[0-3]):[0-5][0-9])?$')
+      then return '{"error":"Provide original dates and at least one local date change."}'; end if;
+    select * into original from public.tasks
+      where user_id=uid and id=(args->>'id')::uuid and status='active' for update;
+    if not found then return '{"error":"Active task not found"}'; end if;
+    if original.start_date is distinct from (args->>'expected_start')::timestamptz
+      or original.deadline is distinct from (args->>'expected_deadline')::timestamptz
+      then return '{"error":"Schedule conflict. Read the current task before retrying."}'; end if;
+    new_start := case when args ? 'start_date' then (args->>'start_date')::timestamp at time zone 'UTC'
+      else original.start_date end;
+    new_due := case when not (args ? 'deadline') then original.deadline
+      when length(args->>'deadline')=10 then ((args->>'deadline')::date + time '23:59:59.999') at time zone 'UTC'
+      else (args->>'deadline')::timestamp at time zone 'UTC' end;
+    if new_start > new_due then return '{"error":"Schedule cannot follow the deadline."}'; end if;
+    if new_start is null and new_due is null and (original.recurring<>'none'
+      or original.recurring_days is not null or original.recurring_hours is not null)
+      then return '{"error":"Recurring tasks need a schedule or deadline."}'; end if;
+    update public.tasks set start_date=new_start, deadline=new_due
+      where user_id=uid and id=original.id and status='active'
+      returning jsonb_build_object('id',id,'start_date',start_date,'deadline',deadline,
+        'reminder_minutes',reminder_minutes,'recurring',recurring) into result;
+    return result;
   elsif op='set_task_reminder' then
     if not (args ? 'reminder_minutes') or jsonb_typeof(args->'reminder_minutes') not in ('number','null')
       then return '{"error":"Specify minutes or null"}'; end if;

@@ -7,6 +7,11 @@ const date = z
   .describe(
     'Calendar date or local wall time. Use YYYY-MM-DD or YYYY-MM-DDTHH:mm. Convert to the user’s local clock first.',
   )
+const localDate = z.union([
+  z.iso.date(),
+  z.iso.datetime({ local: true, precision: -1 }).regex(/T[0-9]{2}:[0-9]{2}$/),
+]).nullable().optional()
+const currentDate = z.iso.datetime({ offset: true }).nullable()
 const source = z.string().regex(/^[A-Za-z0-9_-]{1,100}$/)
 const text = z.string().max(512)
 const reminder = z.number().int().min(0).max(10080).nullable()
@@ -113,6 +118,16 @@ export const tools = {
   set_task_reminder: {
     description: 'Set, disable or reset the reminder for one active task when requested. Use the exact ID from list_tasks. Includes future repeats. Requires enabled iPhone reminders and a timed start or deadline. Does not change the schedule or device default.',
     schema: z.strictObject({ id: z.uuid(), reminder_minutes: reminder }),
+  },
+  reschedule_task: {
+    description: 'Move one active LoadLight task on request. Read list_tasks first. Copy both original timestamps exactly, including UTC suffixes, or null if absent. Send only requested changes as local YYYY-MM-DD or YYYY-MM-DDTHH:mm without offset. Omit to keep, null to clear. Preserve clock time when moving days unless asked otherwise. Keep deadlines separate. On conflict re-read and ask. Does not edit Todoist or repeat rules.',
+    schema: z.strictObject({
+      id: z.uuid(),
+      expected_start: currentDate.describe('Original start_date from list_tasks'),
+      expected_deadline: currentDate.describe('Original deadline from list_tasks'),
+      start_date: localDate.describe('New scheduled local date or time'),
+      deadline: localDate.describe('New explicit local deadline'),
+    }).refine(v => v.start_date !== undefined || v.deadline !== undefined),
   },
 }
 export type Op = keyof typeof tools

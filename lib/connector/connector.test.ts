@@ -39,6 +39,7 @@ it('allows authenticated tool discovery without task data', async () => {
     'preview_todoist_sync',
     'sync_todoist_tasks',
     'set_task_reminder',
+    'reschedule_task',
   ])
   expect(result.tools[4].annotations.readOnlyHint).toBe(true)
   expect(result.tools[0].annotations.readOnlyHint).toBe(true)
@@ -261,4 +262,22 @@ it.each([['chill',120],['average',240],['beast',360]] as const)('reports %s days
     expect(result.workload_input).toBeUndefined()
     expect(rpc).toHaveBeenLastCalledWith('list_tasks', 'test', input)
   }
+})
+
+it('reschedules with original timestamps and only requested edits', async () => {
+  const base = { id: crypto.randomUUID(), expected_start: '2027-01-03T08:30:00+00:00', expected_deadline: null }
+  for (const change of [{ start_date: '2027-01-04T08:30' }, { deadline: '2027-01-05' }, { start_date: null }]) {
+    const input = { ...base, ...change }
+    vi.mocked(rpc).mockResolvedValueOnce({ id: base.id })
+    const response = await POST(req(call('reschedule_task', input), true))
+    expect((await response.json()).result.structuredContent.id).toBe(base.id)
+    expect(rpc).toHaveBeenLastCalledWith('reschedule_task', 'test', input)
+  }
+  vi.mocked(rpc).mockClear()
+  for (const change of [{}, { deadline: '2027-02-29' }, { start_date: '2027-01-04T08:30Z' },
+    { deadline: null, expected_start: undefined }, { start_date: '2027-01-04T08:30+02:00' }]) {
+    const response = await POST(req(call('reschedule_task', { ...base, ...change }), true))
+    expect((await response.json()).result.isError).toBe(true)
+  }
+  expect(rpc).not.toHaveBeenCalled()
 })

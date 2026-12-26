@@ -37,3 +37,7 @@ With approval, send only ready entries unchanged to `sync_todoist_tasks`. Review
 Refresh the tools in ChatGPT or Dot. Use `reminder_minutes` on add_task or set_task_reminder with the active task UUID. Set 1–10,080 minutes before timed starts and deadlines, 0 for off, or null for device defaults. Check list_tasks for the saved override. Reminders require a registered device.
 
 The first page of list_tasks includes daily_workload across the full active list. Pass time_zone as an IANA zone. The default uses the device zone when unambiguous and UTC otherwise. This read-only summary counts tasks scheduled today and tasks due today or overdue once, excluding inbox and snoozed work. Missing estimates count as 30 minutes. The profile's Chill, Average and Beast thresholds are 120, 240 and 360 minutes respectively.
+
+## Rescheduling in Dot
+
+Use `list_tasks` to identify one active task. Pass its UUID and copy both timestamps into `expected_start` and `expected_deadline`, including nulls. Call `reschedule_task` with only the fields the user wants changed. For example, use `"start_date":"2030-01-04T09:30"` to move the scheduled start while keeping the deadline. Use local clock values without an offset. Date-only deadlines run to the end of that day. Null clears a field. A repeating task must retain a date. A conflict requires another read and confirmation. Repeat rules and reminders stay attached. Todoist stays unchanged.
