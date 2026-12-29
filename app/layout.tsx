@@ -1,3 +1,4 @@
+import { TaskRefresh } from "@/components/task-refresh";
 import type { Metadata } from "next";
 import "./globals.css";
 import { MacSync } from "@/components/mac-reminders";
@@ -21,6 +22,7 @@ export default function RootLayout({
         {children}
         <BalanceCheckProvider />
         <MacSync />
+        <TaskRefresh />
       </body>
     </html>
   );

@@ -73,13 +73,16 @@ export default function CategoriesPage() {
   const [dragOverId, setDragOverId] = useState<string | null>(null)
 
   useEffect(() => {
-    Promise.all([getTasks(), getCatalog().catch(() => null)])
+    const refresh = () => Promise.all([getTasks(), getCatalog().catch(() => null)])
       .then(([data, catalog]) => {
+        setLoadError(false)
         setTasks(data)
         setSavedProjects(catalog?.entries.filter(e => e.kind === 'project').map(e => e.name) ?? [])
       })
       .catch(() => setLoadError(true))
       .finally(() => setLoading(false))
+    void refresh()
+    window.addEventListener('loadlight:tasks-changed', refresh)
     try {
       const u = localStorage.getItem('loadlight-user')
       if (u) {
@@ -89,6 +92,7 @@ export default function CategoriesPage() {
         if (bm) setBalanceMode(bm as BalanceMode)
       }
     } catch { /* ignore */ }
+    return () => window.removeEventListener('loadlight:tasks-changed', refresh)
   }, [])
 
   function handleAdd() {

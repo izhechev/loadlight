@@ -47,3 +47,7 @@ Use `list_tasks` to identify one active task. Pass its UUID and copy both timest
 Read the current occurrence with `list_tasks`. Pass its ID, both timestamps as `expected_start` and `expected_deadline` (including nulls), and the user's IANA `time_zone` to `complete_recurring_task`. The server records the completion and creates the next occurrence in one transaction. The new ID keeps the reminder, recurrence, task details and Todoist source ID. An expired repeat ends with a null next ID. No changes go to Todoist.
 
 Retry only with the same original ID. An already completed ID returns `already_completed`. Never complete a future occurrence to log a past one that was manually moved. Refresh the tools in ChatGPT after deployment.
+
+## Live task refresh
+
+Apply `supabase/task-refresh.sql` after the connector schema. Each task change replaces a private, per-account revision. Supabase Realtime publishes the marker only. Signed-in workspaces reload tasks on a change and check the revision on reconnect, on return to the app and every 30 seconds while visible. Run `scripts/test-task-refresh.sql` to test the trigger and access rules in a rolled-back transaction.
