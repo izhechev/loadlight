@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import "./globals.css";
+import { MacSync } from "@/components/mac-reminders";
 import { BalanceCheckProvider } from "@/components/balance-check-provider";
 
 export const metadata: Metadata = {
@@ -19,6 +20,7 @@ export default function RootLayout({
       <body className="antialiased">
         {children}
         <BalanceCheckProvider />
+        <MacSync />
       </body>
     </html>
   );

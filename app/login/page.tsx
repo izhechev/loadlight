@@ -3,6 +3,7 @@
 import { Suspense, useEffect, useState } from "react"
 import Image from "next/image"
 import Link from "next/link"
+import { macBridge } from "@/lib/mac"
 import { createClient } from "@/lib/supabase/client"
 import { disableGuestMode, enableGuestMode } from "@/lib/data/tasks"
 import { useRouter, useSearchParams } from "next/navigation"
@@ -40,10 +41,17 @@ function LoginForm() {
     setGooglePending(true)
     setError(null)
     try {
-      const { error } = await createClient().auth.signInWithOAuth({
+      const mac = macBridge()
+      const { data, error } = await createClient().auth.signInWithOAuth({
         provider: 'google',
-        options: { redirectTo: location.origin + '/auth/callback' },
+        options: { redirectTo: location.origin + '/auth/callback', skipBrowserRedirect: !!mac },
       })
+      if (!error && mac && data.url) {
+        const challenge = new URL(data.url).searchParams.get('code_challenge')
+        const code = await mac.postMessage({ action: 'google', challenge })
+        if (!code) throw new Error()
+        window.location.assign('/auth/callback?' + new URLSearchParams({ code }))
+      }
       if (!error) return
     } catch {
       // Keep other sign-in options available when the provider cannot start.

@@ -689,3 +689,13 @@ export async function manageOrganization(catalog: Catalog, entry: Entry, next: s
   }
   notifyTasksChanged()
 }
+
+// Reminder polling must never backfill deadlines or fetch task notes.
+export async function getReminderTasks(): Promise<Task[]> {
+  if (isLocalMode()) return lsGetTasks()
+  const { data, error } = await createClient().from('tasks')
+    .select('id,name,status,start_date,deadline,reminder_minutes,snoozed_until,recurring,recurring_days,estimated_minutes')
+    .eq('status', 'active').eq('inbox', false)
+  if (error) throw error
+  return data.map(dbRowToTask)
+}

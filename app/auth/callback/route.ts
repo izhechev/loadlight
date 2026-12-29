@@ -5,6 +5,17 @@ export async function GET(request: NextRequest) {
   const { searchParams, origin } = new URL(request.url)
   const code = searchParams.get('code')
 
+  const state = request.cookies.get('__Host-ll-mac')?.value
+  if (state && /^[a-f0-9-]{36}$/i.test(state)) {
+    const target = new URL('loadlight-mac://signin')
+    target.searchParams.set('state', state)
+    if (code) target.searchParams.set('code', code)
+    const response = NextResponse.redirect(target)
+    response.headers.set('Cache-Control', 'no-store')
+    response.cookies.set('__Host-ll-mac', '', { httpOnly: true, secure: true, path: '/', maxAge: 0 })
+    return response
+  }
+
   if (code) {
     const supabase = await createClient()
     const { error } = await supabase.auth.exchangeCodeForSession(code)

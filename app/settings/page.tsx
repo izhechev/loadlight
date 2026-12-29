@@ -4,6 +4,7 @@ import { useState, useEffect, useCallback, useRef } from "react"
 import { Lock, ChevronRight, RefreshCw, BarChart3, Info, Download, Upload, CheckCircle, KeyRound } from "@/lib/icons"
 import { ClassicIcon, type IconName } from "@/lib/classic-icons"
 import { AppLayout } from "@/components/app-layout"
+import { MacSettings } from "@/components/mac-reminders"
 import { IPhoneReminders } from "@/components/iphone-reminders"
 import { PlanningSettings } from "@/components/planning-settings"
 import { upsertProfile } from "@/lib/data/tasks"
@@ -369,7 +370,7 @@ export default function SettingsPage() {
           </div>
         </div>
 
-        {/* Task reminders (browser notifications) */}
+        <MacSettings>
         <div className="skeu-card p-5 flex items-center justify-between gap-4 [@media(display-mode:standalone)_and_(pointer:coarse)]:hidden">
           <div>
             <p className="font-black text-sm" style={{ color: '#1a1a1a' }}>Open-tab reminders</p>
@@ -391,6 +392,8 @@ export default function SettingsPage() {
             {notifyEnabled ? 'On' : 'Turn on'}
           </button>
         </div>
+
+        </MacSettings>
 
         {/* Duplicate cleanup */}
         <div className="skeu-card p-5 space-y-3">
