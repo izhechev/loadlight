@@ -536,9 +536,9 @@ export default function DashboardPage() {
                   const cat = categories.find(c => c.name.toLowerCase() === catName || c.id === t.category)
                   const cls = getCategoryClasses(cat?.color ?? 'sky')
                   return (
-                    <div key={t.id} className="flex items-center gap-3 rounded-2xl p-3 skeu-card shadow-sm">
+                    <div key={t.id} className="aero-task flex items-center gap-3 rounded-2xl p-3 skeu-card shadow-sm">
                       <ClassicIcon name={categoryIconName(cat ?? { name: t.category })} size={18} alt={t.category} />
-                      <span className="flex-1 text-sm font-semibold truncate" style={{ color: '#1a1a1a' }}><TaskText text={t.name} /></span>
+                      <span className="aero-task-name flex-1 text-sm font-bold truncate"><TaskText text={t.name} /></span>
                       {dueIn48Hours(t.deadline, now) && (
                         <span className="text-xs text-red-500 font-bold shrink-0">Due soon!</span>
                       )}

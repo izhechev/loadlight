@@ -470,20 +470,20 @@ export default function TasksPage() {
         onClick={event => {
           if (!(event.target as Element).closest('a,button,input,textarea,select,summary,label,[role="button"]') && !window.getSelection()?.toString()) setDetailId(task.id)
         }}
-        className={`cursor-pointer flex items-start gap-3 rounded-xl p-3 border-l-4 ${cls.bg.replace('bg-', 'border-l-')} ${task.done ? 'opacity-50' : task.snoozedUntil && task.snoozedUntil > (now || Date.now()) ? 'opacity-60 border-l-violet-300' : ''} skeu-card border-none border-l-4 shadow-sm anim-fade-in-left`}
+        className={`aero-task cursor-pointer flex items-start gap-3 rounded-xl p-3 border-l-4 ${cls.bg.replace('bg-', 'border-l-')} ${task.snoozedUntil && task.snoozedUntil > (now || Date.now()) ? 'border-l-violet-500' : ''} skeu-card shadow-sm`}
       >
         <button aria-label={`${task.done ? 'Reopen' : 'Complete'} ${task.name}`} onClick={() => toggle(task.id)} className="shrink-0 mt-0.5">
-          {task.done ? <CheckCircle className="w-5 h-5 text-emerald-400" /> : <Circle className="w-5 h-5 text-slate-400 hover:text-sky-500" />}
+          {task.done ? <CheckCircle className="w-5 h-5 text-emerald-800" /> : <Circle className="w-5 h-5 text-sky-900 hover:text-sky-700" />}
         </button>
         <div className="flex-1 min-w-0">
-          <p className={`font-bold text-sm ${task.done ? 'line-through text-slate-400' : 'text-slate-800'}`}><TaskText text={task.name} /></p>
+          <p className={`aero-task-name font-bold text-sm ${task.done ? 'line-through' : 'text-slate-950'}`}><TaskText text={task.name} /></p>
           {links(task)}
           {task.notes && (
-            <p className="text-xs whitespace-pre-wrap mt-0.5 mb-1 leading-snug" style={{ color: '#5a7a9a' }}><TaskText text={task.notes} /></p>
+            <p className="text-xs whitespace-pre-wrap mt-0.5 mb-1 leading-snug text-[#233e59]"><TaskText text={task.notes} /></p>
           )}
           <div className="flex flex-wrap gap-1.5 mt-1 items-center">
             <span className={`text-[10px] px-2 py-0.5 rounded-full font-bold ${DEMAND_COLORS[task.demand_type]} border border-white/5 shadow-sm`}>{task.demand_type}</span>
-            <span className="text-xs text-slate-400 font-mono tracking-tighter">{difficultyDots(task.difficulty)}</span>
+            <span className="text-xs text-sky-900 font-mono tracking-tighter">{difficultyDots(task.difficulty)}</span>
             {(() => {
               const lbl = task.details?.repeat_rule || recurringLabel({ recurring: task.recurring, recurringDays: task.recurring_days, recurringHours: task.recurring_hours })
               if (!lbl) return null
@@ -501,7 +501,7 @@ export default function TasksPage() {
                 💤 snoozed
               </span>
             )}
-            {task.estimated_minutes && <span className="text-[10px] text-slate-400 font-bold">{task.estimated_minutes}m</span>}
+            {task.estimated_minutes && <span className="text-[10px] text-sky-900 font-bold">{task.estimated_minutes}m</span>}
             {(task.priority ?? 3) <= 2 && (
               <span className={`text-[10px] px-1.5 py-0.5 rounded-full font-black border ${
                 task.priority === 1 ? 'bg-red-50 text-red-600 border-red-200' : 'bg-orange-50 text-orange-600 border-orange-200'
@@ -531,10 +531,10 @@ export default function TasksPage() {
         </div>
         <div className="flex flex-col items-center gap-1.5 ml-1">
           <button type="button" className="sr-only focus:not-sr-only" onClick={() => setDetailId(task.id)}>Open {task.name}</button>
-          <button aria-label={`Edit ${task.name}`} onClick={() => setEditingTask(task)} className="text-slate-400 hover:text-sky-500 transition-colors" title="Edit">
+          <button aria-label={`Edit ${task.name}`} onClick={() => setEditingTask(task)} className="text-sky-900 hover:text-sky-700 transition-colors" title="Edit">
             <Pencil className="w-4 h-4" />
           </button>
-          <button aria-label={`Remove ${task.name}`} onClick={() => remove(task.id)} className="text-slate-400 hover:text-red-400 transition-colors">
+          <button aria-label={`Remove ${task.name}`} onClick={() => remove(task.id)} className="text-sky-900 hover:text-red-800 transition-colors">
             <Trash2 className="w-4 h-4" />
           </button>
         </div>
@@ -552,23 +552,23 @@ export default function TasksPage() {
       <div key={task.id} onClick={event => {
           if (!(event.target as Element).closest('a,button,input,textarea,select,summary,label,[role="button"]') && !window.getSelection()?.toString()) setDetailId(task.id)
         }}
-        className={`cursor-pointer skeu-card p-2.5 border-l-4 ${cls.bg.replace('bg-', 'border-l-')} ${task.done ? 'opacity-50' : ''}`}>
+        className={`aero-task cursor-pointer skeu-card p-2.5 border-l-4 ${cls.bg.replace('bg-', 'border-l-')}`}>
         <div className="flex items-start gap-1.5">
           <button aria-label={`${task.done ? 'Reopen' : 'Complete'} ${task.name}`} onClick={() => toggle(task.id)} className="shrink-0 mt-0.5">
-            {task.done ? <CheckCircle className="w-3.5 h-3.5 text-emerald-400" /> : <Circle className="w-3.5 h-3.5 text-slate-400" />}
+            {task.done ? <CheckCircle className="w-3.5 h-3.5 text-emerald-800" /> : <Circle className="w-3.5 h-3.5 text-sky-900" />}
           </button>
-          <p className={`text-xs font-bold flex-1 leading-snug ${task.done ? 'line-through text-slate-400' : 'text-slate-800'}`}><TaskText text={task.name} /></p>
+          <p className={`aero-task-name text-xs font-bold flex-1 leading-snug ${task.done ? 'line-through' : 'text-slate-950'}`}><TaskText text={task.name} /></p>
           <button type="button" className="sr-only focus:not-sr-only" onClick={() => setDetailId(task.id)}>Open {task.name}</button>
           <button aria-label={`Edit ${task.name}`} onClick={() => setEditingTask(task)} className="shrink-0 text-sky-700">
             <Pencil className="w-3.5 h-3.5" />
           </button>
-          <button aria-label={`Remove ${task.name}`} onClick={() => remove(task.id)} className="text-slate-300 hover:text-red-400 transition-colors shrink-0">
+          <button aria-label={`Remove ${task.name}`} onClick={() => remove(task.id)} className="text-sky-900 hover:text-red-800 transition-colors shrink-0">
             <Trash2 className="w-3 h-3" />
           </button>
         </div>
         {links(task)}
           {task.notes && (
-          <p className="text-[10px] whitespace-pre-wrap mt-1 leading-snug" style={{ color: '#5a7a9a' }}><TaskText text={task.notes} /></p>
+          <p className="text-[10px] whitespace-pre-wrap mt-1 leading-snug text-[#233e59]"><TaskText text={task.notes} /></p>
         )}
         <div className="flex flex-wrap gap-1 mt-1.5">
           <span className={`text-[9px] px-1.5 py-0.5 rounded-full font-bold ${DEMAND_COLORS[task.demand_type]}`}>{task.demand_type}</span>
@@ -582,7 +582,7 @@ export default function TasksPage() {
               </span>
             )
           })()}
-          {task.estimated_minutes && <span className="text-[9px] text-slate-400 font-bold">{task.estimated_minutes}m</span>}
+          {task.estimated_minutes && <span className="text-[9px] text-sky-900 font-bold">{task.estimated_minutes}m</span>}
           {plannedBadge(task)}
         </div>
       </div>
@@ -969,7 +969,7 @@ export default function TasksPage() {
                         const cat = categories.find(c => c.name.toLowerCase() === (task.category || 'Personal').toLowerCase())
                         const cls = getCategoryClasses(cat?.color ?? 'sky')
                         return (
-                          <button key={task.id} type="button" className={`block w-full text-left text-[9px] px-1 py-0.5 rounded font-bold truncate cursor-pointer ${cls.bg} ${cls.text} ${task.done ? 'opacity-40 line-through' : ''}`}
+                          <button key={task.id} type="button" className={`aero-task-event block w-full text-left text-[10px] px-1 py-0.5 rounded font-bold truncate cursor-pointer ${cls.bg} ${cls.text} ${task.done ? 'line-through' : ''}`}
                             onClick={() => setDetailId(task.id)} aria-label={`Open ${task.name}`} title={task.name}>
                             {eventFor(task, calDayKey).label}{task.name}
                           </button>

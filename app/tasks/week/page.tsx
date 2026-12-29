@@ -69,7 +69,7 @@ export default function WeekPage() {
               <section className="glass-panel rounded-2xl p-4">
                 <h2 className="font-bold">Outside the plan</h2>
                 <ul className="mt-2 space-y-1 text-sm">
-                  {plan.unscheduled.map(task => <li key={task.id}><strong><TaskText text={task.name} /></strong> · {task.reason}</li>)}
+                  {plan.unscheduled.map(task => <li key={task.id} className="aero-task rounded-lg p-2"><strong><TaskText text={task.name} /></strong> · {task.reason}</li>)}
                 </ul>
               </section>
             )}
@@ -81,7 +81,7 @@ export default function WeekPage() {
                   {!day.blocks.length && <p className="mt-3 text-sm text-slate-600">No tasks planned</p>}
                   <ul className="mt-2 space-y-2">
                     {day.blocks.map(block => (
-                      <li key={`${block.id}-${block.start}`} className="skeu-inset break-words rounded-xl px-3 py-2 text-sm">
+                      <li key={`${block.id}-${block.start}`} className="aero-task break-words rounded-xl px-3 py-2 text-sm">
                         <div>{block.start.slice(11)}–{block.end.slice(11)} · {block.fixed ? 'Scheduled' : 'Suggested'}</div>
                         <div className="font-bold"><TaskText text={block.name} /></div>
                         {block.conflict && <div className="text-red-800">Schedule conflict</div>}

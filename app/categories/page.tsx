@@ -327,7 +327,7 @@ export default function CategoriesPage() {
                         <div className="overflow-hidden anim-fade-in">
                           <div className="px-3 pb-3 pt-1 border-t border-white/50 space-y-1.5 mt-1">
                             {stats.active.map(t => (
-                              <div key={t.id} className="relative [&_a[target]]:relative [&_a[target]]:z-10 [&_summary]:relative [&_summary]:z-10 flex items-center gap-2 text-xs text-slate-700 bg-white/50 px-3 py-2 rounded-xl">
+                              <div key={t.id} className="aero-task relative [&_a[target]]:aero-task relative [&_a[target]]:z-10 [&_summary]:relative [&_summary]:z-10 flex items-center gap-2 text-xs text-slate-700 bg-white/50 px-3 py-2 rounded-xl">
                                 <OpenTask open={setDetailId} task={t} />
                                 <CheckCircle className={`w-3.5 h-3.5 shrink-0 ${colorData.text}`} />
                                 <div className="min-w-0 flex-1 break-words">
@@ -398,7 +398,7 @@ export default function CategoriesPage() {
                         <>
                           <p className="text-[9px] font-black text-slate-400 uppercase tracking-widest px-1 pt-1">Active</p>
                           {stats.active.map(task => (
-                            <div key={task.id} className={`relative [&_a[target]]:relative [&_a[target]]:z-10 [&_summary]:relative [&_summary]:z-10 skeu-card p-2 border-l-2 ${overshootCat ? 'border-l-orange-300' : 'border-l-sky-200'}`}>
+                            <div key={task.id} className={`aero-task relative [&_a[target]]:aero-task relative [&_a[target]]:z-10 [&_summary]:relative [&_summary]:z-10 skeu-card p-2 border-l-2 ${overshootCat ? 'border-l-orange-300' : 'border-l-sky-200'}`}>
                               <OpenTask open={setDetailId} task={task} />
                               <p className="text-[10px] font-bold text-slate-700 leading-snug"><TaskText text={task.name} /></p>
                               <div className="flex flex-wrap gap-1 mt-1">
@@ -421,9 +421,9 @@ export default function CategoriesPage() {
                         <>
                           <p className="text-[9px] font-black text-slate-400 uppercase tracking-widest px-1 pt-2">Done · {stats.done.length}</p>
                           {stats.done.slice(-3).map(task => (
-                            <div key={task.id} className="relative [&_a[target]]:relative [&_a[target]]:z-10 [&_summary]:relative [&_summary]:z-10 p-2 bg-slate-50/60 rounded-lg border border-slate-100">
+                            <div key={task.id} className="aero-task relative [&_a[target]]:aero-task relative [&_a[target]]:z-10 [&_summary]:relative [&_summary]:z-10 p-2 bg-slate-50/60 rounded-lg border border-slate-100">
                               <OpenTask open={setDetailId} task={task} />
-                              <p className="text-[10px] text-slate-400 line-through leading-snug"><TaskText text={task.name} /></p>
+                              <p className="text-[10px] text-slate-800 line-through leading-snug"><TaskText text={task.name} /></p>
                             </div>
                           ))}
                         </>
@@ -486,7 +486,7 @@ export default function CategoriesPage() {
                         const cat = categories.find(c => (byProject ? c.id : c.name.toLowerCase()) === groupFor(task))
                         const cls = getCategoryClasses(cat?.color ?? 'sky')
                         return (
-                          <div key={task.id} className={`relative [&_a[target]]:relative [&_a[target]]:z-10 [&_summary]:relative [&_summary]:z-10 text-[10px] px-1 py-1.5 rounded font-bold truncate ${cls.bg} ${cls.text}`} title={task.name}>
+                          <div key={task.id} className={`aero-task-event relative [&_a[target]]:aero-task-event relative [&_a[target]]:z-10 [&_summary]:relative [&_summary]:z-10 text-[10px] px-1 py-1.5 rounded font-bold truncate ${cls.bg} ${cls.text}`} title={task.name}>
                             <OpenTask open={setDetailId} task={task} />
                             {eventFor(task, dateKey).label}<TaskText text={task.name} />
                           </div>
@@ -507,7 +507,7 @@ export default function CategoriesPage() {
                     const cat = categories.find(c => (byProject ? c.id : c.name.toLowerCase()) === groupFor(task))
                     const cls = getCategoryClasses(cat?.color ?? 'sky')
                     return (
-                      <div key={task.id} className={`relative [&_a[target]]:relative [&_a[target]]:z-10 [&_summary]:relative [&_summary]:z-10 flex items-center gap-2 p-2 skeu-card border-l-4 ${cls.bg.replace('bg-', 'border-l-')}`}>
+                      <div key={task.id} className={`aero-task relative [&_a[target]]:aero-task relative [&_a[target]]:z-10 [&_summary]:relative [&_summary]:z-10 flex items-center gap-2 p-2 skeu-card border-l-4 ${cls.bg.replace('bg-', 'border-l-')}`}>
                         <OpenTask open={setDetailId} task={task} />
                         {cat ? <GroupIcon group={cat} icons={icons} size={16} /> : <ClassicIcon name={categoryIconName({ name: task.category })} size={16} alt={task.category} />}
                         <p className="text-xs font-bold text-slate-700 flex-1 truncate"><TaskText text={task.name} /></p>

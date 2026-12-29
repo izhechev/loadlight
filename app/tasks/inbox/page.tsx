@@ -220,7 +220,7 @@ export default function InboxPage() {
         {items?.length === 0 && !loadError && <p className="text-sm text-slate-700">Your inbox is empty.</p>}
         <ul className="space-y-3">
           {items?.map(task => (
-            <li key={task.id} className="glass-panel break-words rounded-2xl p-4">
+            <li key={task.id} className="aero-task glass-panel break-words rounded-2xl p-4">
               {editing === task.id
                 ? <InboxEditor task={task} onClose={() => setEditing(null)}
                   onSave={() => { setEditing(null); setMessage('Moved to Tasks.') }} />
