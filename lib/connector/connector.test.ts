@@ -217,11 +217,25 @@ it('previews moved schedules and matching alerts without creating tasks', async 
 
 it('requires a prior schedule and refuses unrelated writes on sync', async () => {
   const item = { todoist_id: 'a', due_date: '2026-12-23T09:00:00Z' }
-  for (const invalid of [item, { ...item, expected_start: null, deadline: null }]) {
-    const response = await POST(req(call('sync_todoist_tasks', { time_zone: 'Europe/Sofia', schedules: [invalid] }), true))
+  for (const invalid of [
+    item,
+    { ...item, expected_start: null, deadline: null },
+  ]) {
+    const response = await POST(
+      req(
+        call('sync_todoist_tasks', {
+          time_zone: 'Europe/Sofia',
+          schedules: [invalid],
+        }),
+        true,
+      ),
+    )
     expect((await response.json()).result.isError).toBe(true)
   }
-  const input = { time_zone: 'Europe/Sofia', schedules: [{ ...item, expected_start: null }] }
+  const input = {
+    time_zone: 'Europe/Sofia',
+    schedules: [{ ...item, expected_start: null }],
+  }
   for (const name of ['preview_todoist_sync', 'sync_todoist_tasks']) {
     vi.mocked(rpc).mockResolvedValueOnce({ results: [] })
     await POST(req(call(name, input), true))
@@ -239,35 +253,70 @@ it('sets custom, off and default reminders via MCP and rejects invalid leads', a
     expect(rpc).toHaveBeenLastCalledWith('set_task_reminder', 'test', input)
   }
   for (const reminder_minutes of [undefined, -1, 55.5, 10081]) {
-    const result = await POST(req(call('set_task_reminder', { id, reminder_minutes }), true))
+    const result = await POST(
+      req(call('set_task_reminder', { id, reminder_minutes }), true),
+    )
     expect((await result.json()).result.isError).toBe(true)
   }
-  const input = { name: 'Exam', start_date: '2027-01-03T08:30', reminder_minutes: 42 }
+  const input = {
+    name: 'Exam',
+    start_date: '2027-01-03T08:30',
+    reminder_minutes: 42,
+  }
   vi.mocked(rpc).mockResolvedValueOnce({ id })
   await POST(req(call('add_task', input), true))
   expect(rpc).toHaveBeenLastCalledWith('add_task', 'test', input)
 })
 
-it.each([['chill',120],['average',240],['beast',360]] as const)('reports %s days at the inclusive limit across pages', async (mode, threshold) => {
-  for (const gap of [0, 1]) {
-    const candidates = [
-      { name: 'Scheduled and due', start_date: '2027-01-02T09:00:00Z', deadline: '2027-01-02', estimated_minutes: threshold - 30 - gap },
-      { name: 'Overdue', deadline: '2027-01-01' },
-      { name: 'Tomorrow', start_date: '2027-01-03' },
-    ]
-    const input = { time_zone: 'Europe/Sofia' }
-    vi.mocked(rpc).mockResolvedValueOnce({ tasks: [], workload_input: { ...input, date: '2027-01-02', mode, candidates } })
-    const response = await POST(req(call('list_tasks', input), true))
-    const result = (await response.json()).result.structuredContent
-    expect(result.daily_workload).toMatchObject({ task_count: 2, minutes: threshold - gap, heavy: !gap, threshold_minutes: threshold, assumed_30_minutes: 1 })
-    expect(result.workload_input).toBeUndefined()
-    expect(rpc).toHaveBeenLastCalledWith('list_tasks', 'test', input)
-  }
-})
+it.each([
+  ['chill', 120],
+  ['average', 240],
+  ['beast', 360],
+] as const)(
+  'reports %s days at the inclusive limit across pages',
+  async (mode, threshold) => {
+    for (const gap of [0, 1]) {
+      const candidates = [
+        {
+          name: 'Scheduled and due',
+          start_date: '2027-01-02T09:00:00Z',
+          deadline: '2027-01-02',
+          estimated_minutes: threshold - 30 - gap,
+        },
+        { name: 'Overdue', deadline: '2027-01-01' },
+        { name: 'Tomorrow', start_date: '2027-01-03' },
+      ]
+      const input = { time_zone: 'Europe/Sofia' }
+      vi.mocked(rpc).mockResolvedValueOnce({
+        tasks: [],
+        workload_input: { ...input, date: '2027-01-02', mode, candidates },
+      })
+      const response = await POST(req(call('list_tasks', input), true))
+      const result = (await response.json()).result.structuredContent
+      expect(result.daily_workload).toMatchObject({
+        task_count: 2,
+        minutes: threshold - gap,
+        heavy: !gap,
+        threshold_minutes: threshold,
+        assumed_30_minutes: 1,
+      })
+      expect(result.workload_input).toBeUndefined()
+      expect(rpc).toHaveBeenLastCalledWith('list_tasks', 'test', input)
+    }
+  },
+)
 
 it('reschedules with original timestamps and only requested edits', async () => {
-  const base = { id: crypto.randomUUID(), expected_start: '2027-01-03T08:30:00+00:00', expected_deadline: null }
-  for (const change of [{ start_date: '2027-01-04T08:30' }, { deadline: '2027-01-05' }, { start_date: null }]) {
+  const base = {
+    id: crypto.randomUUID(),
+    expected_start: '2027-01-03T08:30:00+00:00',
+    expected_deadline: null,
+  }
+  for (const change of [
+    { start_date: '2027-01-04T08:30' },
+    { deadline: '2027-01-05' },
+    { start_date: null },
+  ]) {
     const input = { ...base, ...change }
     vi.mocked(rpc).mockResolvedValueOnce({ id: base.id })
     const response = await POST(req(call('reschedule_task', input), true))
@@ -275,22 +324,48 @@ it('reschedules with original timestamps and only requested edits', async () => 
     expect(rpc).toHaveBeenLastCalledWith('reschedule_task', 'test', input)
   }
   vi.mocked(rpc).mockClear()
-  for (const change of [{}, { deadline: '2027-02-29' }, { start_date: '2027-01-04T08:30Z' },
-    { deadline: null, expected_start: undefined }, { start_date: '2027-01-04T08:30+02:00' }]) {
-    const response = await POST(req(call('reschedule_task', { ...base, ...change }), true))
+  for (const change of [
+    {},
+    { deadline: '2027-02-29' },
+    { start_date: '2027-01-04T08:30Z' },
+    { deadline: null, expected_start: undefined },
+    { start_date: '2027-01-04T08:30+02:00' },
+  ]) {
+    const response = await POST(
+      req(call('reschedule_task', { ...base, ...change }), true),
+    )
     expect((await response.json()).result.isError).toBe(true)
   }
   expect(rpc).not.toHaveBeenCalled()
 })
 
 it('calculates the next repeat on the server and stops on a replay', async () => {
-  const args = { id: crypto.randomUUID(), expected_start: '2030-01-03T22:00:00+00:00', expected_deadline: null, time_zone: 'Europe/Sofia' }
-  const current = { anchor: args.expected_start, wall_now: '2030-01-03T21:59:00Z', cadence: 'daily', snapshot: { cadence: 'daily' } }
-  vi.mocked(rpc).mockResolvedValueOnce(current).mockResolvedValueOnce({ status: 'completed' })
-  const run = async () => (await (await POST(req(call('complete_recurring_task', args), true))).json()).result.structuredContent
+  const args = {
+    id: crypto.randomUUID(),
+    expected_start: '2030-01-03T22:00:00+00:00',
+    expected_deadline: null,
+    time_zone: 'Europe/Sofia',
+  }
+  const current = {
+    anchor: args.expected_start,
+    wall_now: '2030-01-03T21:59:00Z',
+    cadence: 'daily',
+    snapshot: { cadence: 'daily' },
+  }
+  vi.mocked(rpc)
+    .mockResolvedValueOnce(current)
+    .mockResolvedValueOnce({ status: 'completed' })
+  const run = async () =>
+    (
+      await (
+        await POST(req(call('complete_recurring_task', args), true))
+      ).json()
+    ).result.structuredContent
   expect(await run()).toEqual({ status: 'completed' })
   expect(rpc).toHaveBeenLastCalledWith('complete_recurring_task', 'test', {
-    ...args, snapshot: current.snapshot, next: '2030-01-04T22:00:00.000Z',
+    ...args,
+    snapshot: current.snapshot,
+    next: '2030-01-04T22:00:00.000Z',
   })
   vi.mocked(rpc).mockResolvedValueOnce({ status: 'already_completed' })
   expect(await run()).toEqual({ status: 'already_completed' })
@@ -298,4 +373,50 @@ it('calculates the next repeat on the server and stops on a replay', async () =>
   vi.mocked(rpc).mockResolvedValueOnce({ ...current, rule: 'unsupported' })
   expect((await run()).error).toMatch(/Unsupported/)
   expect(rpc).toHaveBeenLastCalledWith('read_occurrence', 'test', args)
+})
+
+it('binds Claude authorization and token exchange to its exact callback', async () => {
+  const { authParams, claudeCallback, claudeId } = await import('./oauth')
+  const registration = await register(req({ redirect_uris: [claudeCallback] }))
+  expect(await registration.json()).toMatchObject({
+    client_id: claudeId,
+    redirect_uris: [claudeCallback],
+  })
+  const params = {
+    client_id: claudeId,
+    redirect_uri: claudeCallback,
+    state: 'test',
+    response_type: 'code',
+    code_challenge: 'a'.repeat(43),
+    code_challenge_method: 'S256',
+  }
+  expect(authParams.safeParse(params).success).toBe(true)
+  expect(
+    authParams.safeParse({ ...params, redirect_uri: callback }).success,
+  ).toBe(false)
+  expect(authParams.safeParse({ ...params, client_id: clientId }).success).toBe(
+    false,
+  )
+  const exchange = (redirect_uri: string) =>
+    token(
+      new Request(resource, {
+        method: 'POST',
+        body: new URLSearchParams({
+          client_id: claudeId,
+          grant_type: 'authorization_code',
+          code: 'test',
+          code_verifier: 'b'.repeat(43),
+          redirect_uri,
+        }),
+      }),
+    )
+  vi.mocked(rpc).mockClear()
+  expect((await exchange(callback)).status).toBe(400)
+  expect(rpc).not.toHaveBeenCalled()
+  vi.mocked(rpc).mockResolvedValueOnce({ access_token: 'test' })
+  expect((await exchange(claudeCallback)).status).toBe(200)
+  expect(rpc).toHaveBeenCalledWith('authorization_code', 'test', {
+    client_id: claudeId,
+    verifier: 'b'.repeat(43),
+  })
 })

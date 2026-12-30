@@ -1,9 +1,9 @@
-# LoadLight for ChatGPT and Dot
+# LoadLight for ChatGPT, Dot and Claude
 
 Connect your cloud tasks to chat. Guest lists stay in the browser.
 
 1. Sign in at https://loadlight.vercel.app first.
-2. In ChatGPT's custom app or plugin builder, add an MCP server named LoadLight at `https://loadlight.vercel.app/api/mcp`. Select OAuth with dynamic client registration. If manually configuring a public client use `loadlight-chatgpt` with no secret. Only the exact ChatGPT stable callback is supported.
+2. In ChatGPT's custom app or plugin builder, add an MCP server named LoadLight at `https://loadlight.vercel.app/api/mcp`. Select OAuth with dynamic client registration. If manually configuring a public client use `loadlight-chatgpt` with no secret. For Claude Desktop, add the same URL under Connectors as a custom connector with OAuth and automatic registration, or use public client `loadlight-claude` without a secret. Claude redirects only to `https://claude.ai/api/mcp/auth_callback`. Disconnecting in LoadLight revokes both providers.
 3. Review the LoadLight account, select Allow access and enable the connector in chat. Your plan and workspace must support custom connectors and writes.
 
 Try “List my LoadLight tasks”, “Add 30 minutes of reading due tomorrow at 17:00 Vienna time” and “Complete the reading task I just added”. If several tasks match, identify the right one before confirming. You can also ask to remove an active task, including a repeating task. Removed tasks are archived and can be restored from Tasks → Removed tasks. Use complete_recurring_task for repeats and complete_task for one-time tasks.

@@ -1,7 +1,7 @@
 import { cookies } from 'next/headers'
 import { redirect } from 'next/navigation'
 import { createClient } from '@/lib/supabase/server'
-import { authParams, callback, issuer } from '@/lib/connector/oauth'
+import { authParams, clients, issuer } from '@/lib/connector/oauth'
 
 export default async function Connect({
   searchParams,
@@ -16,6 +16,9 @@ export default async function Connect({
   } = await db.auth.getUser()
   const owner = user?.id
   const request = parsed.success ? parsed.data : null
+  const provider =
+    clients.find((c) => c.id === request?.client_id)?.name ??
+    'ChatGPT or Claude'
   async function signIn() {
     'use server'
     if (!request) redirect('/connect?failed=1')
@@ -46,13 +49,14 @@ export default async function Connect({
       redirect(data ? '/connect?removed=1' : '/connect?failed=1')
     }
     if (!request) redirect('/connect?failed=1')
-    const url = new URL(callback)
+    const url = new URL(request.redirect_uri)
     url.searchParams.set('iss', issuer)
     url.searchParams.set('state', request.state)
     if (action === 'allow') {
       const { data } = await client.rpc('ll_connector', {
         op: 'authorize',
         credential: request.code_challenge,
+        args: { client_id: request.client_id },
       })
       if (!data) redirect('/connect?failed=1')
       url.searchParams.set('code', data)
@@ -62,29 +66,31 @@ export default async function Connect({
   return (
     <main className="aero-bg min-h-screen flex items-center justify-center p-5">
       <section className="glass-panel max-w-md space-y-4 p-6 text-slate-900">
-        <h1 className="font-bold text-2xl">LoadLight × ChatGPT</h1>
+        <h1 className="font-bold text-2xl">LoadLight × {provider}</h1>
         {params.failed && (
-          <p role="alert">Connection failed. Restart from ChatGPT.</p>
+          <p role="alert">Connection failed. Restart from {provider}.</p>
         )}
-        {params.removed && <p>All ChatGPT connections have been revoked.</p>}
+        {params.removed && (
+          <p>All ChatGPT and Claude connections have been revoked.</p>
+        )}
         {!request && params.client_id && (
           <p role="alert">
-            Invalid connection request. Restart the connection from ChatGPT.
+            Invalid connection request. Restart the connection from {provider}.
           </p>
         )}
         {!user || user.is_anonymous ? (
           request ? (
             <form action={signIn} className="space-y-4">
               <p>
-                Sign in to review ChatGPT’s request. You can then allow or
+                Sign in to review {provider}’s request. You can then allow or
                 cancel access.
               </p>
               <button type="submit">Sign in to LoadLight</button>
             </form>
           ) : (
             <p>
-              Start the connection from the LoadLight plugin in ChatGPT. Opening
-              this page alone cannot grant access.
+              Start the connection from the LoadLight connector in ChatGPT or
+              Claude. Opening this page alone cannot grant access.
             </p>
           )
         ) : (
@@ -93,12 +99,16 @@ export default async function Connect({
             {request ? (
               <>
                 <p>
-                  Allow ChatGPT and your dot to read active task names, dates,
-                  estimates, priorities, notes, labels, project and repeat details, add or import tasks, set task reminders, sync Todoist schedules into LoadLight, complete
-                  one-time tasks, and remove active tasks for 30 days?
+                  Allow{' '}
+                  {provider === 'ChatGPT' ? 'ChatGPT and your dot' : provider}{' '}
+                  to read active task names, dates, estimates, priorities,
+                  notes, labels, project and repeat details, add or import
+                  tasks, set task reminders, sync Todoist schedules into
+                  LoadLight, reschedule tasks, complete one-time and recurring
+                  tasks, and remove active tasks for 30 days?
                 </p>
                 <p>
-                  Only approve if you started this connection in ChatGPT. You
+                  Only approve if you started this connection in {provider}. You
                   can revoke access at loadlight.vercel.app/connect.
                 </p>
                 <button
@@ -115,11 +125,11 @@ export default async function Connect({
             ) : (
               <>
                 <p>
-                  To connect, start in ChatGPT with the server URL{' '}
+                  To connect, start in ChatGPT or Claude with the server URL{' '}
                   <code>https://loadlight.vercel.app/api/mcp</code>.
                 </p>
                 <button name="decision" value="disconnect">
-                  Disconnect all ChatGPT sessions
+                  Disconnect all ChatGPT and Claude sessions
                 </button>
               </>
             )}

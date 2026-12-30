@@ -11,6 +11,8 @@ create table if not exists loadlight_private.connector_grants (
   expires timestamptz not null default now() + interval '3 minutes',
   access_until timestamptz
 );
+alter table loadlight_private.connector_grants add column if not exists client_id text not null default 'loadlight-chatgpt'
+  check (client_id in ('loadlight-chatgpt','loadlight-claude'));
 alter table loadlight_private.connector_grants enable row level security;
 revoke all on loadlight_private.connector_grants from public, anon, authenticated;
 
@@ -98,8 +100,8 @@ begin
     delete from loadlight_private.connector_grants where owner_id=uid and (op='disconnect' or expires<=now());
     if op='disconnect' then return 'true'; end if;
     if credential is null or credential !~ '^[A-Za-z0-9_-]{43}$' then return null; end if;
-    insert into loadlight_private.connector_grants(owner_id,code_hash,challenge)
-      values(uid,sha256(convert_to(a,'UTF8')),credential);
+    insert into loadlight_private.connector_grants(owner_id,code_hash,challenge,client_id)
+      values(uid,sha256(convert_to(a,'UTF8')),credential,coalesce(args->>'client_id','loadlight-chatgpt'));
     return to_jsonb(a);
   end if;
   if op in ('authorization_code','refresh_token') then
@@ -107,7 +109,7 @@ begin
       code_hash=null, challenge=null, access_hash=sha256(convert_to(a,'UTF8')),
       refresh_hash=sha256(convert_to(r,'UTF8')),access_until=now()+interval '1 hour',
       expires=case when op='authorization_code' then now()+interval '30 days' else expires end
-    where expires>now() and (
+    where client_id=coalesce(args->>'client_id','loadlight-chatgpt') and expires>now() and (
       (op='refresh_token' and refresh_hash=digest) or
       (op='authorization_code' and code_hash=digest and args->>'verifier' ~ '^[A-Za-z0-9._~-]{43,128}$'
        and challenge=translate(encode(sha256(convert_to(args->>'verifier','UTF8')),'base64'),'+/=','-_')))

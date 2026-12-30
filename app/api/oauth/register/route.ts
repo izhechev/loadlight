@@ -1,16 +1,17 @@
-import { callback, clientId, json } from '@/lib/connector/oauth'
+import { clients, json } from '@/lib/connector/oauth'
 export async function POST(req: Request) {
   const body = await req.json().catch(() => null)
+  const client = clients.find((c) => c.redirect === body?.redirect_uris?.[0])
   if (
     !Array.isArray(body?.redirect_uris) ||
     body.redirect_uris.length !== 1 ||
-    body.redirect_uris[0] !== callback
+    !client
   )
     return json({ error: 'invalid_redirect_uri' }, 400)
   return json(
     {
-      client_id: clientId,
-      redirect_uris: [callback],
+      client_id: client.id,
+      redirect_uris: [client.redirect],
       token_endpoint_auth_method: 'none',
       grant_types: ['authorization_code', 'refresh_token'],
       response_types: ['code'],
