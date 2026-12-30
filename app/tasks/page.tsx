@@ -6,6 +6,7 @@ import Link from "next/link"
 import { projectGroups, projectKey } from "@/lib/utils/projectGroups"
 import { GroupIcon, useProjectIcons } from "@/components/project-icon"
 import { projectLabel } from "@/lib/ai/projectIcons"
+import { missedLabel, missedTime } from "@/lib/utils/missed"
 import { calendarEvent, compareTimes } from "@/lib/utils/taskOrder"
 import { TaskDetails } from "@/components/task-details"
 import { TaskText } from "@/components/task-text"
@@ -21,7 +22,7 @@ import { nextTodoist, parseRepeat } from "@/lib/utils/todoistRepeat"
 import { nextRecurrenceDeadline, recurringLabel, isPastDeadline, isRecurring } from "@/lib/utils/recurrence"
 import { buildSchedule, localDateStr, selectSchedulable, type DaySchedule } from "@/lib/utils/scheduling"
 import { readStoredAvailability } from "@/lib/utils/availability"
-import { getTaskSignals, getDailyWorkload, workloadDeadline, dueIn48Hours } from "@/lib/utils/workload"
+import { getTaskSignals, getDailyWorkload, workloadDeadline } from "@/lib/utils/workload"
 import { getCatalog, type Catalog } from "@/lib/data/tasks"
 import { hierarchy, matches, type Details, type Selection } from "@/lib/data/organization"
 import { Organizer, TaskFields, TaskLinks } from "@/components/task-organization"
@@ -316,7 +317,7 @@ export default function TasksPage() {
           else await updateTask(id, { status: 'completed', completedAt: new Date().toISOString() })
           return
         }
-        const next = nextRecurrenceDeadline(effectiveDeadline(task) ?? task.start_date, { recurring: task.recurring, recurringDays: task.recurring_days, recurringHours: task.recurring_hours }, Date.now())
+        const next = nextRecurrenceDeadline(workloadDeadline(task, Date.now()) ?? task.start_date, { recurring: task.recurring, recurringDays: task.recurring_days, recurringHours: task.recurring_hours }, Date.now())
         if (next) await completeRecurringTask(id, next, task.connectorTask || !!Object.keys(task.details ?? {}).length)
       } else {
         await updateTask(id, {
@@ -394,7 +395,7 @@ export default function TasksPage() {
     if (priority && task.priority !== Number(priority)) return false
     const deadline = effectiveDeadline(task)
     if (due === 'today' && deadline?.slice(0, 10) !== day.today) return false
-    if (due === 'overdue' && (task.done || deadlineStatus(deadline, now) !== 'overdue')) return false
+    if (due === 'overdue' && !missedLabel(task, now)) return false
     if (due === 'none' && deadline) return false
     return !query || [task.name, task.notes, task.category, task.details?.project, task.details?.section, ...(task.details?.labels ?? []), ...(task.steps ?? []).map(step => step.name)]
       .some(value => value?.toLowerCase().includes(query))
@@ -428,7 +429,7 @@ export default function TasksPage() {
   const firstDayOfWeek = new Date(calYear, calMonthNum, 1).getDay()
   const startOffset = firstDayOfWeek === 0 ? 6 : firstDayOfWeek - 1 // Mon-first
   function effectiveDeadline(task: Task): string | null {
-    return task.done ? task.deadline : workloadDeadline(task, now || Date.now())
+    return task.done || missedTime(task.deadline, now) ? task.deadline : workloadDeadline(task, now || Date.now())
   }
 
   const eventFor = (task: Task, day: string) => calendarEvent(day, task.start_date, effectiveDeadline(task))
@@ -451,9 +452,10 @@ export default function TasksPage() {
 
   function plannedBadge(task: Task) {
     if (!task.start_date) return null
+    const missed = missedLabel(task, now) === 'Missed'
     return (
-      <span className="text-[10px] px-2 py-0.5 rounded-full font-bold border bg-emerald-50 text-emerald-800 border-emerald-200">
-        Planned {formatDate(task.start_date)}{formatTime(task.start_date) ? ` · ${formatTime(task.start_date)}` : ''}
+      <span className={`text-[10px] px-2 py-0.5 rounded-full font-bold border ${missed ? 'missed-flag' : 'bg-emerald-50 text-emerald-800 border-emerald-200'}`}>
+        {missed ? 'Missed' : 'Planned'} {formatDate(task.start_date)}{formatTime(task.start_date) ? ` · ${formatTime(task.start_date)}` : ''}
       </span>
     )
   }
@@ -470,7 +472,7 @@ export default function TasksPage() {
         onClick={event => {
           if (!(event.target as Element).closest('a,button,input,textarea,select,summary,label,[role="button"]') && !window.getSelection()?.toString()) setDetailId(task.id)
         }}
-        className={`aero-task cursor-pointer flex items-start gap-3 rounded-xl p-3 border-l-4 ${cls.bg.replace('bg-', 'border-l-')} ${task.snoozedUntil && task.snoozedUntil > (now || Date.now()) ? 'border-l-violet-500' : ''} skeu-card shadow-sm`}
+        data-missed={missedLabel(task, now)} className={`aero-task cursor-pointer flex items-start gap-3 rounded-xl p-3 border-l-4 ${cls.bg.replace('bg-', 'border-l-')} ${task.snoozedUntil && task.snoozedUntil > (now || Date.now()) ? 'border-l-violet-500' : ''} skeu-card shadow-sm`}
       >
         <button aria-label={`${task.done ? 'Reopen' : 'Complete'} ${task.name}`} onClick={() => toggle(task.id)} className="shrink-0 mt-0.5">
           {task.done ? <CheckCircle className="w-5 h-5 text-emerald-800" /> : <Circle className="w-5 h-5 text-sky-900 hover:text-sky-700" />}
@@ -511,11 +513,12 @@ export default function TasksPage() {
             )}
             {task.deadline && (() => {
               const dl = effectiveDeadline(task)!
-              const status = deadlineStatus(dl, now)
+              const status = missedLabel(task, now) === 'Overdue' ? 'overdue'
+                : !task.done && deadlineStatus(dl, now) === 'due-soon' ? 'due-soon' : null
               return (
                 <span className={`text-[10px] px-2 py-0.5 rounded-full font-bold flex items-center gap-1 border ${
-                  status === 'overdue' ? 'bg-red-100 text-red-700 border-red-400/60'
-                  : status === 'due-soon' ? 'bg-red-50/90 text-red-600 border-red-300/50'
+                  status === 'overdue' ? 'missed-flag'
+                  : status === 'due-soon' ? 'bg-amber-50 text-amber-900 border-amber-400'
                   : 'bg-sky-50/60 text-slate-500 border-sky-100/60'
                 }`}>
                   {status === 'overdue' ? <AlertTriangle className="w-3 h-3" /> : <Calendar className="w-3 h-3" />}
@@ -552,7 +555,7 @@ export default function TasksPage() {
       <div key={task.id} onClick={event => {
           if (!(event.target as Element).closest('a,button,input,textarea,select,summary,label,[role="button"]') && !window.getSelection()?.toString()) setDetailId(task.id)
         }}
-        className={`aero-task cursor-pointer skeu-card p-2.5 border-l-4 ${cls.bg.replace('bg-', 'border-l-')}`}>
+        data-missed={missedLabel(task, now)} className={`aero-task cursor-pointer skeu-card p-2.5 border-l-4 ${cls.bg.replace('bg-', 'border-l-')}`}>
         <div className="flex items-start gap-1.5">
           <button aria-label={`${task.done ? 'Reopen' : 'Complete'} ${task.name}`} onClick={() => toggle(task.id)} className="shrink-0 mt-0.5">
             {task.done ? <CheckCircle className="w-3.5 h-3.5 text-emerald-800" /> : <Circle className="w-3.5 h-3.5 text-sky-900" />}
@@ -575,9 +578,9 @@ export default function TasksPage() {
           {task.deadline && (() => {
             const dl = effectiveDeadline(task)!
             return (
-              <span className={`text-[9px] px-1.5 py-0.5 rounded-full font-bold flex items-center gap-0.5 ${dueIn48Hours(dl, now) ? 'bg-red-50 text-red-600' : 'bg-sky-50/80 text-slate-500'}`}>
+              <span className={`text-[9px] px-1.5 py-0.5 rounded-full font-bold flex items-center gap-0.5 ${missedLabel(task, now) === 'Overdue' ? 'missed-flag' : 'bg-sky-50/80 text-slate-500'}`}>
                 <Calendar className="w-2.5 h-2.5" />
-                {formatDate(dl)}
+                {missedLabel(task, now) === 'Overdue' ? 'Overdue · ' : 'Due '}{formatDate(dl)}
                 {formatTime(dl) && ` ${formatTime(dl)}`}
               </span>
             )
@@ -680,7 +683,7 @@ export default function TasksPage() {
           <label>Deadline
             <select aria-label="Filter by deadline" className="input-skeu rounded-lg px-2 py-1.5 block mt-1" value={due} onChange={event => setDue(event.target.value)}>
               <option value="">Any deadline</option><option value="today">Due today</option>
-              <option value="overdue">Overdue</option><option value="none">No deadline</option>
+              <option value="overdue">Missed or overdue</option><option value="none">No deadline</option>
             </select>
           </label>
           <label>Sort by
@@ -969,9 +972,9 @@ export default function TasksPage() {
                         const cat = categories.find(c => c.name.toLowerCase() === (task.category || 'Personal').toLowerCase())
                         const cls = getCategoryClasses(cat?.color ?? 'sky')
                         return (
-                          <button key={task.id} type="button" className={`aero-task-event block w-full text-left text-[10px] px-1 py-0.5 rounded font-bold truncate cursor-pointer ${cls.bg} ${cls.text} ${task.done ? 'line-through' : ''}`}
+                          <button key={task.id} data-missed={missedLabel(task, now, calDayKey)} type="button" className={`aero-task-event block w-full text-left text-[10px] px-1 py-0.5 rounded font-bold truncate cursor-pointer ${cls.bg} ${cls.text} ${task.done ? 'line-through' : ''}`}
                             onClick={() => setDetailId(task.id)} aria-label={`Open ${task.name}`} title={task.name}>
-                            {eventFor(task, calDayKey).label}{task.name}
+                            {missedLabel(task, now, calDayKey) && '⚠ '}{eventFor(task, calDayKey).label}{task.name}
                           </button>
                         )
                       })}

@@ -3,6 +3,7 @@
 import { useState, useEffect, useCallback, useRef, useMemo } from "react"
 import Link from "next/link"
 import { Loader2, RefreshCw, Plus, ChevronRight, CheckCircle, AlertTriangle, Lock } from "@/lib/icons"
+import { missedLabel } from "@/lib/utils/missed"
 import { TaskText } from "@/components/task-text"
 import { AppLayout } from "@/components/app-layout"
 import { ScheduleConflicts } from "@/components/schedule-conflicts"
@@ -276,7 +277,7 @@ export default function DashboardPage() {
   const targetWork = balanceMode === 'beast' ? 70 : balanceMode === 'average' ? 50 : 30
   const workPct = day.minutes > 0 ? Math.round(plannedWork / day.minutes * 100) : 0
   const donePct = tasks.length > 0 ? Math.round(completed / tasks.length * 100) : 0
-  const upcoming = pending.map(task => ({ ...task, deadline: workloadDeadline(task, now) }))
+  const upcoming = pending.map(task => ({ ...task, missed: missedLabel(task, now), deadline: workloadDeadline(task, now) }))
   const pendingTasks = upcoming.slice().sort((a, b) =>
     nextCommitmentTime(a, day.today) - nextCommitmentTime(b, day.today) || (a.priority ?? 3) - (b.priority ?? 3)
   ).slice(0, 5)
@@ -536,10 +537,10 @@ export default function DashboardPage() {
                   const cat = categories.find(c => c.name.toLowerCase() === catName || c.id === t.category)
                   const cls = getCategoryClasses(cat?.color ?? 'sky')
                   return (
-                    <div key={t.id} className="aero-task flex items-center gap-3 rounded-2xl p-3 skeu-card shadow-sm">
+                    <div key={t.id} data-missed={t.missed} className="aero-task flex items-center gap-3 rounded-2xl p-3 skeu-card shadow-sm">
                       <ClassicIcon name={categoryIconName(cat ?? { name: t.category })} size={18} alt={t.category} />
                       <span className="aero-task-name flex-1 text-sm font-bold truncate"><TaskText text={t.name} /></span>
-                      {dueIn48Hours(t.deadline, now) && (
+                      {t.missed ? <span className="missed-flag">{t.missed}</span> : dueIn48Hours(t.deadline, now) && (
                         <span className="text-xs text-red-500 font-bold shrink-0">Due soon!</span>
                       )}
                       <span className={`text-[10px] px-2 py-0.5 rounded-full font-bold ${cls.bg} ${cls.text} badge-skeu shrink-0 shadow-sm border border-white/10`}>
